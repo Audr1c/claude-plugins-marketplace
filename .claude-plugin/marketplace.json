@@ -1,0 +1,38 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "audr1c",
+  "description": "Plugins Claude Code d'Audr1c : barres d'usage et réglages de collaboration.",
+  "owner": {
+    "name": "Audr1c"
+  },
+  "plugins": [
+    {
+      "name": "tracker-bars",
+      "description": "Barres au-dessus du prompt : usage de la fenêtre de 5 h, de la semaine et du contexte, avec un repère de rythme, aux couleurs de claude-usage-tracker.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Audr1c"
+      },
+      "category": "productivity",
+      "source": {
+        "source": "github",
+        "repo": "Audr1c/claude-tracker-bars"
+      },
+      "homepage": "https://github.com/Audr1c/claude-tracker-bars"
+    },
+    {
+      "name": "reglages",
+      "description": "Trois réglages de collaboration avec Claude (implication, explication, challenge) : les skills pour les changer, et un mod qui affiche les niveaux à droite du pied du prompt avec un panneau.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Audr1c"
+      },
+      "category": "productivity",
+      "source": {
+        "source": "github",
+        "repo": "Audr1c/claude-reglages"
+      },
+      "homepage": "https://github.com/Audr1c/claude-reglages"
+    }
+  ]
+}
