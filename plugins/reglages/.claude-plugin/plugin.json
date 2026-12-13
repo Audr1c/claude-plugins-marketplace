@@ -1,0 +1,19 @@
+{
+  "name": "reglages",
+  "version": "0.1.0",
+  "description": "Trois réglages de collaboration avec Claude (implication, explication, challenge) : les skills pour les changer, et un mod qui affiche les niveaux à droite du pied du prompt avec un panneau.",
+  "author": {
+    "name": "Audr1c",
+    "url": "https://github.com/Audr1c"
+  },
+  "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/reglages",
+  "repository": "https://github.com/Audr1c/claude-plugins-marketplace",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "collaboration",
+    "mod",
+    "français"
+  ],
+  "types": "./types/index.d.ts"
+}

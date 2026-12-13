@@ -1,0 +1,19 @@
+{
+  "name": "tracker-bars",
+  "version": "0.1.0",
+  "description": "Barres au-dessus du prompt : usage de la fenêtre de 5 h, de la semaine et du contexte, avec un repère de rythme, aux couleurs de claude-usage-tracker.",
+  "author": {
+    "name": "Audr1c",
+    "url": "https://github.com/Audr1c"
+  },
+  "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/tracker-bars",
+  "repository": "https://github.com/Audr1c/claude-plugins-marketplace",
+  "license": "MIT",
+  "keywords": [
+    "usage",
+    "quota",
+    "rate-limit",
+    "mod"
+  ],
+  "types": "./types/index.d.ts"
+}

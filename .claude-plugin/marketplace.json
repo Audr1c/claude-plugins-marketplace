@@ -14,11 +14,8 @@
         "name": "Audr1c"
       },
       "category": "productivity",
-      "source": {
-        "source": "github",
-        "repo": "Audr1c/claude-tracker-bars"
-      },
-      "homepage": "https://github.com/Audr1c/claude-tracker-bars"
+      "source": "./plugins/tracker-bars",
+      "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/tracker-bars"
     },
     {
       "name": "reglages",
@@ -28,11 +25,8 @@
         "name": "Audr1c"
       },
       "category": "productivity",
-      "source": {
-        "source": "github",
-        "repo": "Audr1c/claude-reglages"
-      },
-      "homepage": "https://github.com/Audr1c/claude-reglages"
+      "source": "./plugins/reglages",
+      "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/reglages"
     }
   ]
 }
