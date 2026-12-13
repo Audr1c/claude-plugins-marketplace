@@ -1,11 +1,13 @@
 # Marketplace Claude Code d'Audr1c
 
+![Plugins Claude Code : tracker-bars et reglages, installation en deux commandes](docs/banniere.png)
+
 Une **marketplace** Claude Code est un catalogue de plugins. Une fois ajoutée, elle permet d'installer et de mettre à jour ces plugins avec `/plugin`.
 
 | Plugin | Ce qu'il fait |
 |---|---|
-| [`tracker-bars`](plugins/tracker-bars) | Barres d'usage au-dessus du prompt : fenêtre de 5 h, semaine, contexte, avec un repère de rythme. Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude). |
-| [`reglages`](plugins/reglages) | Réglages implication, explication et challenge : 3 skills et un mod qui affiche les niveaux sous le prompt. |
+| [`tracker-bars`](plugins/tracker-bars)<br><img src="plugins/tracker-bars/docs/versions.png" width="360" alt=""> | Barres d'usage au-dessus du prompt : fenêtre de 5 h, semaine, contexte, avec un repère de rythme. Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude). |
+| [`reglages`](plugins/reglages)<br><img src="plugins/reglages/docs/pied-sombre.png" width="360" alt=""> | Réglages implication, explication et challenge : 3 skills et un mod qui affiche les niveaux sous le prompt. |
 
 ## Installation
 
@@ -29,8 +31,10 @@ Les mods (bandes, panneaux, pied du prompt) ne s'affichent que dans l'**applicat
 
 ```
 .claude-plugin/marketplace.json   le catalogue
-plugins/tracker-bars/             un plugin par dossier, avec son README
+plugins/tracker-bars/             un plugin par dossier, avec son README et ses images (docs/)
 plugins/reglages/
+docs/banniere.png                 la bannière ci-dessus
+outils/visuels/                   le script qui produit toutes les images
 ```
 
 ## Ajouter un plugin

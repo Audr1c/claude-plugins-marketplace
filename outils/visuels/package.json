@@ -1,0 +1,10 @@
+{
+  "name": "visuels",
+  "private": true,
+  "type": "module",
+  "description": "Produit les images des README à partir du code des mods",
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "puppeteer-core": "^24.0.0"
+  }
+}

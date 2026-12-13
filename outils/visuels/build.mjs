@@ -1,0 +1,114 @@
+// Builds the README images from the mods' real render output (harness.mjs) and screenshots them with Chrome.
+// Usage: TZ=Europe/Paris node build.mjs <marketplace repo dir>
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import puppeteer from 'puppeteer-core'
+
+const REPO = process.argv[2]
+const run = (bundle, sc) => JSON.parse(execFileSync('node', ['harness.mjs', bundle, sc], { encoding: 'utf8' }))
+const base = JSON.parse(readFileSync('base.json', 'utf8'))
+
+const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 110, scroll: { offset: 0, bodyRows: 9 }, view: {} }
+const tbPane = { title: 'Usage Claude', isFocused: false, bodyColumns: 62, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
+const rgPane = { title: 'Réglages', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 80 }, view: {} }
+const MODE = { type: 'Text', props: { dimColor: true }, children: ['Auto'] }
+
+writeFileSync('sc-tb.json', JSON.stringify({
+  ...base, latest: 'latest.json', engine: null,
+  surfaces: [
+    ...['mini', 'rythme', 'detail'].map(v => ({ name: v, component: 'AbovePrompt', props: BAND, state: { 'tracker-bars.variant': v } })),
+    { name: 'pane', component: 'Pane', requestId: 'tracker-bars', props: tbPane },
+  ],
+}))
+writeFileSync('sc-rg.json', JSON.stringify({
+  ...base, engine: MODE, skills: [['explication', 'high'], ['challenge', 'xhigh']],
+  surfaces: [
+    { name: 'footer', component: 'SessionMode', props: {} },
+    { name: 'pane', component: 'Pane', requestId: 'reglages', props: rgPane },
+  ],
+}))
+const tb = run('./tracker-bars.mjs', 'sc-tb.json')
+const rg = run('./reglages.mjs', 'sc-rg.json')
+
+const CSS = `
+@font-face { font-family: Plex; src: local("IBM Plex Sans"), local("IBMPlexSans"); }
+:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; }
+.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; }
+* { box-sizing:border-box; margin:0; }
+body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-serif; font-size:15px; color:var(--fg); }
+.mono, .btn, pre, code { font-family:"Cascadia Mono","DejaVu Sans Mono",monospace; }
+.t { white-space:pre; }
+.trunc { overflow:hidden; text-overflow:ellipsis; }
+.box { display:flex; min-width:0; }
+.btn { white-space:pre; border:1px solid var(--line); border-radius:6px; padding:0 .45em; background:var(--soft); color:var(--fg); }
+.btn.plain { border:none; background:none; padding:0; color:var(--fg); }
+.shot { display:inline-block; padding:28px; }
+.win { background:var(--bg); border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.12); color:var(--fg); }
+.bar { height:38px; background:var(--chrome); border-bottom:1px solid var(--line); display:flex; align-items:center; padding:0 14px; gap:8px; color:var(--dim); font-size:13px; }
+.dot { width:11px; height:11px; border-radius:50%; background:var(--line); }
+.cols { display:flex; }
+.main { display:flex; flex-direction:column; padding:18px 22px 18px; gap:14px; }
+.msg { color:var(--fg); line-height:1.5; }
+.msg .who { color:var(--dim); font-size:13px; margin-bottom:4px; }
+.band { padding:8px 4px 2px; line-height:1.55; }
+.prompt { border:1px solid var(--line); border-radius:14px; background:var(--panel); padding:12px 14px 10px; }
+.ph { color:var(--dim); margin-bottom:14px; }
+.foot { display:flex; justify-content:space-between; align-items:center; color:var(--dim); font-size:13px; }
+.side { border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; }
+.side .head { padding:10px 16px; border-bottom:1px solid var(--line); font-weight:600; font-size:14px; }
+.side .body { padding:12px 16px 16px; line-height:1.5; font-size:14px; }
+.label { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:0 0 6px 2px; }
+.stack { display:flex; flex-direction:column; gap:18px; }
+.hl { display:inline-flex; outline:2px solid #D97757; outline-offset:3px; border-radius:8px; }
+`
+const page = (theme, body, width) =>
+  `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body class="${theme}"><div id="shot" class="shot ${theme}" style="width:${width}px">${body}</div></body></html>`
+
+const chat = `<div class="msg"><div class="who">Claude</div>Les tests passent. J'ai aussi mis à jour le README avec la nouvelle option.</div>`
+const prompt = right => `<div class="prompt"><div class="ph">Réponds à Claude…</div><div class="foot"><span>Opus 5.5</span><span>${right}</span></div></div>`
+const window_ = (inner, title = 'Claude · Code') => `<div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">${title}</span></div>${inner}</div>`
+
+const pages = {
+  // tracker-bars
+  'plugins/tracker-bars/docs/bande-clair.png': page('light', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
+  'plugins/tracker-bars/docs/bande-sombre.png': page('dark', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
+  'plugins/tracker-bars/docs/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Rythme (par défaut)'], ['detail', 'Détail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tb[k]}</div></div>`).join('')}</div></div>`, 1060),
+  'plugins/tracker-bars/docs/panneau.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Usage Claude</div><div class="body">${tb.pane}</div></div>`, 760),
+  // reglages
+  'plugins/reglages/docs/pied-clair.png': page('light', window_(`<div class="cols"><div class="main" style="flex:1">${chat}<div style="flex:1"></div>${prompt(`<span class="hl" style="padding:2px 6px">${rg.footer}</span>`)}</div><div class="side" style="width:430px"><div class="head">Réglages</div><div class="body">${rg.pane}</div></div></div>`), 1100),
+  'plugins/reglages/docs/pied-sombre.png': page('dark', window_(`<div class="cols"><div class="main" style="flex:1">${chat}<div style="flex:1"></div>${prompt(`<span class="hl" style="padding:2px 6px">${rg.footer}</span>`)}</div><div class="side" style="width:430px"><div class="head">Réglages</div><div class="body">${rg.pane}</div></div></div>`), 1100),
+}
+
+// Marketplace banner (1280 × 640: also GitHub's social preview size).
+const card = (title, sub, inner) => `<div class="win" style="padding:16px 18px"><div style="font-weight:700;font-size:17px">${title}</div><div style="color:var(--dim);font-size:13px;margin:2px 0 12px">${sub}</div>${inner}</div>`
+pages['docs/banniere.png'] = page('dark', `
+<div style="width:1224px;height:584px;border-radius:18px;background:radial-gradient(1200px 500px at 0% 0%, #2E2B27 0%, #1F1E1D 60%);border:1px solid var(--line);padding:46px 52px;display:flex;gap:44px;color:var(--fg)">
+  <div style="flex:0 0 430px;display:flex;flex-direction:column">
+    <div style="display:flex;gap:8px;margin-bottom:22px">${['#6A9BCC', '#D97757', '#8B6FB0'].map(c => `<span style="width:34px;height:8px;border-radius:4px;background:${c}"></span>`).join('')}</div>
+    <div style="font-size:46px;font-weight:700;line-height:1.08">Plugins<br>Claude Code</div>
+    <div style="color:var(--dim);font-size:18px;margin-top:14px;line-height:1.45">Barres d'usage au-dessus du prompt et réglages de collaboration, en deux commandes.</div>
+    <div style="flex:1"></div>
+    <pre style="background:#141413;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:14.5px;line-height:1.7;color:#F5F4EE"><span style="color:#A6A39A">/plugin marketplace add</span> Audr1c/claude-plugins-marketplace
+<span style="color:#A6A39A">/plugin install</span> <span style="color:#D97757">tracker-bars</span>@audr1c
+<span style="color:#A6A39A">/plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c</pre>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0">
+    ${card('tracker-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:15px">${tb.rythme.replace(/ · reset dans[^<]*/g, '')}</div>`)}
+    ${card('reglages', 'Implication, explication, challenge : de low à ultra', `<div style="display:flex;align-items:center;gap:26px"><div style="font-size:24px;padding:4px 12px;border:1px solid var(--line);border-radius:12px;background:#141413">${rg.footer}</div><div style="font-size:13.5px;line-height:1.8;white-space:nowrap">${[['#6A9BCC', 'Implication', 'medium', "tu valides l'orientation"], ['#8B6FB0', 'Explication', 'high', '+ le pourquoi, le piège'], ['#D97757', 'Challenge', 'xhigh', 'je cherche les failles']].map(([c, n, l, m]) => `<div><b style="color:${c}">${n}</b> <span style="color:var(--dim)">· ${l} · ${m}</span></div>`).join('')}</div></div>`)}
+  </div>
+</div>`, 1280)
+
+const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--font-render-hinting=none', '--disable-crash-reporter', '--disable-breakpad'] })
+const tab = await browser.newPage()
+await tab.setViewport({ width: 1400, height: 900, deviceScaleFactor: 2 })
+for (const [out, html] of Object.entries(pages)) {
+  writeFileSync('page.html', html)
+  await tab.goto(`file://${process.cwd()}/page.html`)
+  await tab.evaluate(() => document.fonts.ready)
+  const el = await tab.$('#shot')
+  mkdirSync(`${REPO}/${out.split('/').slice(0, -1).join('/')}`, { recursive: true })
+  await el.screenshot({ path: `${REPO}/${out}`, omitBackground: true })
+  writeFileSync(`html-${out.replace(/\//g, '_')}.html`, html)
+  console.log('ok', out)
+}
+await browser.close()

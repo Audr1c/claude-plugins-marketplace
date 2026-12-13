@@ -8,6 +8,13 @@ Trois **réglages de collaboration** avec Claude, chacun de `low` à `ultra` :
 | **Explication** | Jusqu'où détailler ? | la réponse seule | mini-cours pour retenir |
 | **Challenge** | À quel point te contredire ? | corrige les erreurs (10 %) | avocat du diable (80 %) |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pied-sombre.png">
+  <img src="docs/pied-clair.png" alt="Les niveaux de reglages en braille à droite du pied du prompt (entourés), et le panneau Réglages">
+</picture>
+
+<sub>Images rendues à partir du code du mod, avec des données fictives (voir [outils/visuels](../../outils/visuels)).</sub>
+
 Les cinq niveaux sont `low`, `medium`, `high`, `xhigh` et `ultra` (alias `0` à `4`). Par défaut, les trois réglages sont en `medium`.
 
 Le plugin contient deux choses :

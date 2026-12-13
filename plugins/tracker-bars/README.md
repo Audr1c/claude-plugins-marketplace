@@ -4,6 +4,13 @@ Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-
 
 > **Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude)** : le tracker relève ton quota et l'affiche en jauges dans le navigateur ; ce mod en montre l'essentiel directement dans Claude Code. Chacun marche sans l'autre.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bande-sombre.png">
+  <img src="docs/bande-clair.png" alt="La bande de tracker-bars au-dessus du prompt : fenêtre de 5 h au-dessus du rythme, semaine avec de la marge, contexte">
+</picture>
+
+<sub>Images rendues à partir du code du mod, avec des données fictives (voir [outils/visuels](../../outils/visuels)).</sub>
+
 - **Bleu** : fenêtre de 5 h (%⁵).
 - **Clay** : semaine (%⁷).
 - **Violet** : contexte de la conversation.
@@ -18,9 +25,14 @@ Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-
   - `mini` : des barres courtes et le pourcentage ;
   - `rythme` (par défaut) : des barres plus longues, la marge ou le dépassement par rapport au rythme, et le reset ;
   - `detail` : en plus, une estimation de « plein dans ~… » quand tu vas trop vite.
+
+  ![Les trois versions de la bande : Mini, Rythme et Détail](docs/versions.png)
+
 - **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
 - **Panneau d'usage** : barres détaillées, heure de reset en heure locale, coût par famille de modèles (Opus, Sonnet, Fable, Haiku). Avec le tracker, il affiche aussi les fenêtres de 5 h qui restent avant le reset de la semaine, la valeur d'un %⁷ en dollars aux prix de l'API et l'âge du dernier relevé.
 - **Mémoire** : la version choisie reste d'une session à l'autre.
+
+<p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : quota, budget restant, répartition, coût des tokens, coût au prix de l'API"></p>
 
 ## Installation
 
