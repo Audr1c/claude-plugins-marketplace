@@ -14,7 +14,7 @@ const rgPane = { title: 'Réglages', isFocused: false, bodyColumns: 50, placemen
 const MODE = { type: 'Text', props: { dimColor: true }, children: ['Auto'] }
 
 writeFileSync('sc-tb.json', JSON.stringify({
-  ...base, latest: 'latest.json', engine: null,
+  ...base, server: 'latest.json', files: {}, engine: null,
   surfaces: [
     ...['mini', 'rythme', 'detail'].map(v => ({ name: v, component: 'AbovePrompt', props: BAND, state: { 'tracker-bars.variant': v } })),
     { name: 'pane', component: 'Pane', requestId: 'tracker-bars', props: tbPane },

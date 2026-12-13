@@ -190,7 +190,7 @@ const whisker = (r: Rate, top: number, span: number): string => {
   const mid = at(r.usd)
   const open = !Number.isFinite(r.hi)
   const hi = open ? span - 1 : at(r.hi)
-  const cells = Array.from({ length: span }, (_, i) => (i < lo || i > hi ? ' ' : open && i > mid ? '┄' : '─'))
+  const cells: string[] = Array.from({ length: span }, (_, i) => (i < lo || i > hi ? ' ' : open && i > mid ? '┄' : '─'))
   cells[lo] = '├'
 
   if (!open) {
@@ -500,15 +500,75 @@ const toTracker = (text: string, now: number): Tracker => {
       .map((h: any): [string, number] => [h[0], num(h[1]) ?? 0])
       .slice(-48),
     error: typeof d.error === 'string' ? d.error : null,
+    source: '',
   }
 }
 
-/** Relit le relevé du tracker, rangé à côté du dossier du mod. Absent : null. */
+// Où trouver le relevé de claude-usage-tracker, dans l'ordre :
+// 1. le dossier choisi avec `/bars tracker <chemin>` (gardé dans le store) ;
+// 2. le serveur local du tracker (run.py start, ou le serveur lancé à la connexion) ;
+// 3. un dossier claude-usage-tracker rangé à côté de celui du mod (copie de développement).
+// Un plugin installé par une marketplace est copié dans le cache de Claude Code : seuls 1 et 2 le trouvent.
+const TRACKER_URL = 'http://127.0.0.1:8765/data/latest.json'
+const DIR_KEY = 'trackerDir'
+
+/** Les fichiers à essayer pour un dossier donné : la racine du tracker, son dossier app, ou le fichier lui-même. */
+const candidates = (dir: string): string[] => {
+  const d = dir.replace(/[\\/]+$/, '')
+
+  return d.endsWith('.json') ? [d] : [`${d}/app/data/latest.json`, `${d}/data/latest.json`, `${d}/latest.json`]
+}
+
+const trackerDir = async ($: EngineInterface): Promise<string | null> => {
+  try {
+    const v = await $.store.get(DIR_KEY)
+
+    return typeof v === 'string' && v.trim() !== '' ? v.trim() : null
+  } catch {
+    return null
+  }
+}
+
+/** Le texte du relevé et d'où il vient, ou null si aucune source ne répond. */
+const findLatest = async ($: EngineInterface): Promise<{ text: string; source: string } | null> => {
+  const dir = await trackerDir($)
+
+  for (const path of dir ? candidates(dir) : []) {
+    try {
+      return { text: await $.fs.read(path), source: path }
+    } catch {
+      // Fichier suivant.
+    }
+  }
+
+  try {
+    const res = await $.http.fetch(TRACKER_URL)
+
+    if (res.ok) {
+      return { text: res.text, source: 'serveur local' }
+    }
+  } catch {
+    // Serveur arrêté : chemin suivant.
+  }
+
+  for (const path of candidates(`${$.plugin.root}/../claude-usage-tracker`)) {
+    try {
+      return { text: await $.fs.read(path), source: path }
+    } catch {
+      // Fichier suivant.
+    }
+  }
+
+  return null
+}
+
+/** Relit le relevé du tracker (voir `findLatest`). Absent ou illisible : null. */
 const loadTracker = async ($: EngineInterface): Promise<void> => {
   let next: Tracker | null = null
 
   try {
-    next = toTracker(await $.fs.read(`${$.plugin.root}/../claude-usage-tracker/app/data/latest.json`), await $.clock.now())
+    const found = await findLatest($)
+    next = found ? { ...toTracker(found.text, await $.clock.now()), source: found.source } : null
   } catch {
     next = null
   }
@@ -566,8 +626,8 @@ export const register: Register = on => {
     await loadTracker($)
     await $.command.register({
       name: 'bars',
-      description: "Barres d'usage : choisir la version (mini, rythme, detail, off) ou ouvrir le panneau",
-      argumentHint: 'mini | rythme | detail | off | panneau',
+      description: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, ou indiquer le dossier du tracker",
+      argumentHint: 'mini | rythme | detail | off | panneau | tracker [chemin]',
     })
 
     // Le compte à rebours et le relevé du tracker avancent même sans activité.
@@ -599,7 +659,29 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'bars' }, async ($, e) => {
-    const arg = e.args.trim().toLowerCase().replace('é', 'e')
+    const raw = e.args.trim()
+    const arg = raw.toLowerCase().replace('é', 'e')
+
+    // /bars tracker [chemin | auto] : où lire le relevé de claude-usage-tracker.
+    if (arg === 'tracker' || arg.startsWith('tracker ')) {
+      const path = raw.slice('tracker'.length).trim().replace(/^["']|["']$/g, '')
+
+      if (path !== '') {
+        await $.store.set(DIR_KEY, path.toLowerCase() === 'auto' ? '' : path)
+      }
+
+      await loadTracker($)
+      $.ui.invalidate('ui.render')
+      const dir = await trackerDir($)
+      const data = await read($, tracker)
+      const where = data ? `relevé lu depuis ${data.source}` : 'aucun relevé trouvé'
+
+      return {
+        text: dir
+          ? `Tracker : dossier ${dir} · ${where}. /bars tracker auto revient à la recherche automatique.`
+          : `Tracker : recherche automatique (serveur local ${TRACKER_URL}) · ${where}. /bars tracker <chemin> indique son dossier.`,
+      }
+    }
 
     if (arg === 'panneau' || arg === 'pane') {
       await $.ui.open({ id: PANE, title: PANE_TITLE })
@@ -782,7 +864,7 @@ export const register: Register = on => {
 
     if (which === 'detail') {
       if (data === null) {
-        extras.push(<Text dimColor>Tracker : aucun relevé trouvé (claude-usage-tracker/app/data/latest.json).</Text>)
+        extras.push(<Text dimColor>Tracker : aucun relevé trouvé (/bars tracker pour l'indiquer).</Text>)
       } else {
         const top = data.products[0]
         const age = data.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
@@ -953,7 +1035,7 @@ export const register: Register = on => {
 
     if (data === null) {
       rows.push(title('claude-usage-tracker'))
-      rows.push(<Text dimColor>Aucun relevé trouvé : lance le tracker pour remplir ce panneau.</Text>)
+      rows.push(<Text dimColor>Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : {'/bars tracker <chemin>'}.</Text>)
     } else {
       if (data.ratio !== null && data.ratio > 0 && now.sevenDay) {
         const windows = (100 - now.sevenDay.percentUsed) / data.ratio
@@ -1146,6 +1228,7 @@ export const register: Register = on => {
         <Box marginTop={1}>
           <Text dimColor>
             {Number.isFinite(age) ? `Relevé du tracker il y a ${duration(age)}` : 'Relevé du tracker sans date'}
+            {data.source ? ` · ${data.source}` : ''}
           </Text>
         </Box>,
       )

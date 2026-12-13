@@ -51,27 +51,25 @@ Depuis une copie locale, remplace `Audr1c/claude-plugins-marketplace` par le che
 git clone https://github.com/Audr1c/claude-plugins-marketplace.git
 ```
 
-Mise à jour : `/plugin marketplace update audr1c`.
+Mise à jour : `/plugin marketplace update audr1c`. Pour mettre à jour le tracker lui-même : `python app/run.py update` dans son dossier.
 
 ## Avec claude-usage-tracker (optionnel)
 
 Sans le tracker, les barres marchent : elles utilisent les chiffres que Claude Code reçoit à chaque échange.
 
-Le tracker ajoute l'historique, le ratio 5 h → semaine, le coût aux prix de l'API et l'avertissement avant l'expiration du jeton. Le mod lit le dernier relevé ici :
+Le tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) ajoute l'historique, le budget restant en fenêtres de 5 h, le coût au prix de l'API et l'avertissement avant l'expiration du jeton. Clone-le **où tu veux** :
 
-```
-<dossier du mod>/../claude-usage-tracker/app/data/latest.json
-```
-
-Pour en profiter, range les deux dossiers **côte à côte** :
-
-```
-mon-dossier/
-├── tracker-bars/            ← ce mod (plugins/tracker-bars)
-└── claude-usage-tracker/    ← https://github.com/Audr1c/QuotaClaude
+```bash
+git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker
 ```
 
-> Un plugin installé depuis une marketplace est copié dans le cache de Claude Code : ce chemin relatif n'y mène nulle part. Le panneau dit alors « aucun relevé trouvé » et le reste fonctionne.
+Le mod cherche son dernier relevé dans cet ordre :
+
+1. **Le dossier que tu lui indiques**, avec `/bars tracker <chemin absolu>` (par exemple `/bars tracker /home/moi/dev/claude-usage-tracker` ou `/bars tracker C:\Users\moi\claude-usage-tracker`). Ce choix est gardé d'une session à l'autre.
+2. **Le serveur local du tracker** (`http://127.0.0.1:8765`). Il tourne quand le widget est ouvert, après `python app/run.py start`, ou dès la connexion si tu l'as activé dans la configuration rapide du tracker. Dans ce cas, il n'y a rien à régler.
+3. Un dossier `claude-usage-tracker` rangé à côté de celui du mod (copie de développement).
+
+`/bars tracker` sans argument dit d'où vient le relevé, et `/bars tracker auto` revient à la recherche automatique. Le bas du panneau indique aussi la source du dernier relevé.
 
 ## Commandes
 
@@ -81,6 +79,13 @@ mon-dossier/
 | `/bars mini` · `rythme` · `detail` | choisit une version |
 | `/bars off` | masque les barres (`/bars` les ramène) |
 | `/bars panneau` | ouvre le panneau d'usage |
+| `/bars tracker <chemin>` | indique le dossier de claude-usage-tracker |
+| `/bars tracker` · `tracker auto` | dit d'où vient le relevé · revient à la recherche automatique |
+
+## Nouveautés
+
+- **0.2.0** : le mod trouve le tracker où qu'il soit (`/bars tracker <chemin>` ou son serveur local), même quand le plugin est installé par la marketplace. Le panneau indique la source du relevé.
+- **0.1.0** : première version.
 
 ## Structure
 

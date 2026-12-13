@@ -47,6 +47,8 @@ export type Tracker = {
   products: { name: string; pct: number }[]
   hourly: [string, number][]
   error: string | null
+  /** Où le relevé a été lu : « serveur local » ou le chemin du fichier. */
+  source: string
 }
 
 declare module 'claude-code' {

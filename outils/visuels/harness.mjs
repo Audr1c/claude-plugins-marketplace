@@ -64,6 +64,7 @@ const on = (event, a, b) => {
 }
 mod.register(on)
 
+const log = []
 const state = new Map()
 const store = new Map(Object.entries(sc.store ?? {}))
 const $ = {
@@ -72,9 +73,23 @@ const $ = {
   store: { get: async k => store.get(k), set: async (k, v) => store.set(k, v) },
   clock: { now: async () => sc.now, every: () => {} },
   fs: {
-    read: async () => {
+    // sc.files: { chemin: fichier } exact ; sinon sc.latest répond à tout chemin.
+    read: async path => {
+      log.push(`fs.read ${path}`)
+      if (sc.files) {
+        if (!(path in sc.files)) throw new Error('ENOENT')
+        return readFileSync(sc.files[path], 'utf8')
+      }
       if (!sc.latest) throw new Error('none')
       return readFileSync(sc.latest, 'utf8')
+    },
+  },
+  http: {
+    // sc.server : fichier servi par le faux serveur local du tracker ; absent, la connexion échoue.
+    fetch: async url => {
+      log.push(`http.fetch ${url}`)
+      if (!sc.server) throw new Error('ECONNREFUSED')
+      return { ok: true, status: 200, headers: {}, text: readFileSync(sc.server, 'utf8') }
     },
   },
   session: { usage: async () => sc.usage, append: async () => {} },
@@ -96,9 +111,14 @@ if (sc.skills) {
 }
 
 const out = {}
+for (const [i, args] of (sc.commands ?? []).entries()) {
+  const r = await fire('command.run', { args }, { command: sc.commandName })
+  out[`command${i}`] = r?.text ?? ''
+}
 for (const s of sc.surfaces) {
   if (s.state) for (const [k, v] of Object.entries(s.state)) state.set(k, v)
   const tree = await fire('ui.render', { props: s.props, component: s.component }, { component: s.component, requestId: s.requestId })
   out[s.name] = toHtml(tree)
 }
+if (sc.log) out.log = log
 process.stdout.write(JSON.stringify(out))
