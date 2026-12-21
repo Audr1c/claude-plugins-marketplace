@@ -67,12 +67,12 @@ test('the band draws the used percentage in braille, with the pace and the reset
 
     // 28 % de 16 cases à 4 crans : 4 cases pleines et une à 2 crans (⡇).
     expect(five?.text).toMatch(/⣿⣿⣿⣿⡇⣀/)
-    expect(five?.text).toMatch(/28 %⁵/)
+    expect(five?.text).toMatch(/28%⁵/)
     expect(five?.text).not.toMatch(/consomm/)
-    expect(five?.text).toMatch(/reset dans 2 h 30 · \d\d:\d\d/)
-    expect(five?.text).toMatch(/22 %⁵ de marge/)
-    expect((await ui.find({ type: 'Text', text: /Semaine/ }))?.text).toMatch(/29 %⁷/)
-    expect((await ui.find({ type: 'Text', text: /Contexte/ }))?.text).toMatch(/25 %/)
+    expect(five?.text).toMatch(/\d\dh\d\d \(2h30\)/)
+    expect(five?.text).toMatch(/\+22%⁵ marge/)
+    expect((await ui.find({ type: 'Text', text: /Semaine/ }))?.text).toMatch(/29%⁷/)
+    expect((await ui.find({ type: 'Text', text: /Contexte/ }))?.text).toMatch(/25%/)
     await ui.unmount()
   }
 })

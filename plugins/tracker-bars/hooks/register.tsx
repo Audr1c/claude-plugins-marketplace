@@ -50,6 +50,26 @@ const blocks = (used: number, cells: number): { full: string; empty: string } =>
   return { full, empty: SHADE.repeat(Math.max(0, cells - whole - (rest > 0 ? 1 : 0))) }
 }
 
+/** Une barre en blocs fins coupée en morceaux de couleur, avec le repère de rythme (une demi-case) à `mark` %. */
+const blockRuns = (used: number, mark: number | null, cells: number, fill: string): { color: string; text: string }[] => {
+  const { full, empty } = blocks(used, cells)
+
+  if (mark === null) {
+    return [{ color: fill, text: full }, { color: TRACK, text: empty }]
+  }
+
+  const pos = Math.min(cells - 0.001, (mark / 100) * cells)
+  const at = Math.floor(pos)
+
+  return [
+    { color: fill, text: full.slice(0, at) },
+    { color: TRACK, text: empty.slice(0, Math.max(0, at - full.length)) },
+    { color: MARK, text: pos - at < 0.5 ? '▌' : '▐' },
+    { color: fill, text: full.slice(at + 1) },
+    { color: TRACK, text: empty.slice(Math.max(0, at + 1 - full.length)) },
+  ].filter(r => r.text !== '')
+}
+
 /** Fenêtres de 5 h pleines qui restent avant le reset de la semaine, ou null sans relevé du tracker. */
 const windowsLeft = (data: Tracker | null, week: Window | null): number | null =>
   data && data.ratio !== null && data.ratio > 0 && week ? (100 - week.percentUsed) / data.ratio : null
@@ -122,6 +142,17 @@ const duration = (ms: number): string => {
   }
 
   return hours > 0 ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`
+}
+
+/** La même durée, sans espace, pour la bande : « 1h25 », « 5j2h », « 45min ». */
+const shortDuration = (ms: number): string => duration(ms).replace(/ /g, '')
+
+/** Heure du reset pour la bande : « 17h30 », ou « sam 19h00 » pour la semaine. */
+const shortClock = (resetsAt: string, withDay: boolean): string => {
+  const d = new Date(Date.parse(resetsAt))
+  const hm = `${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`
+
+  return withDay ? `${['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'][d.getDay()]} ${hm}` : hm
 }
 
 const until = (resetsAt: string | undefined, now: number): string => {
@@ -765,38 +796,48 @@ export const register: Register = on => {
             {r.text}
           </Text>
         )),
-        <Text color={fill} bold>
-          {' '}
-          {used} {unit}
+        // Hors Mini, le chiffre et la suite sont aussi en chasse fixe, calés en colonnes d'une ligne à l'autre.
+        <Text color={fill} bold mono={!isMini}>
+          {isMini ? ` ${used}${unit}` : ` ${String(used).padStart(3)}${unit.padEnd(2)}`}
         </Text>,
       ]
 
       if (!isMini && note) {
-        parts.push(<Text dimColor>{note}</Text>)
+        parts.push(<Text dimColor mono>{note}</Text>)
       }
 
       if (!isMini && mark !== null) {
         parts.push(
-          <Text color={over ? BAD : SAGE}>
-            {' · '}
-            {over ? `${used - mark} ${unit} au-dessus du rythme` : `${mark - used} ${unit} de marge`}
+          <Text color={over ? BAD : SAGE} mono>
+            {`  ${`${over ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${unit} marge`}
           </Text>,
         )
       }
 
       if (which === 'detail' && eta !== null) {
-        parts.push(<Text color={BAD}> · plein dans ~{duration(eta)}</Text>)
+        parts.push(<Text color={BAD} mono>{`  plein dans ~${shortDuration(eta)}`}</Text>)
       }
 
       return <Text wrap="truncate-end">{parts}</Text>
     }
 
-    // « reset dans 4 h 28 · 17:45 », avec la date pour la semaine.
-    const reset = (w: Window, withDate: boolean) => {
-      const left = until(w.resetsAt, time)
-      const at = resetClock(w.resetsAt, withDate)
+    // « 17h30 (1h25) » ou « sam 19h00 (5j2h) » : les heures, les parenthèses et la marge qui suit
+    // sont calées en colonnes entre la ligne 5 h et la ligne Semaine.
+    const resetParts = (w: Window | null, withDay: boolean) => {
+      const ms = w?.resetsAt ? Date.parse(w.resetsAt) - time : NaN
 
-      return left ? ` · reset dans ${left}${at ? ` · ${at}` : ''}` : ''
+      return w?.resetsAt && Number.isFinite(ms) && ms > 0
+        ? { at: shortClock(w.resetsAt, withDay), left: `(${shortDuration(ms)})` }
+        : null
+    }
+    const resets = [resetParts(now.fiveHour, false), resetParts(now.sevenDay, true)]
+    const atWidth = Math.max(0, ...resets.map(r => r?.at.length ?? 0))
+    const leftWidth = Math.max(0, ...resets.map(r => r?.left.length ?? 0))
+
+    const reset = (w: Window, withDay: boolean) => {
+      const r = resetParts(w, withDay)
+
+      return r ? `  ${r.at.padStart(atWidth)} ${r.left.padEnd(leftWidth)}` : ''
     }
 
     const bars = []
@@ -809,7 +850,7 @@ export const register: Register = on => {
           BLUE,
           '%⁵',
           clamp(w.percentUsed),
-          isMini ? null : pace(w, FIVE_HOURS, time),
+          pace(w, FIVE_HOURS, time),
           reset(w, false),
           fullIn(w, FIVE_HOURS, time),
         ),
@@ -824,7 +865,7 @@ export const register: Register = on => {
           CLAY,
           '%⁷',
           clamp(w.percentUsed),
-          isMini ? null : pace(w, SEVEN_DAYS, time),
+          pace(w, SEVEN_DAYS, time),
           reset(w, true),
           fullIn(w, SEVEN_DAYS, time),
         ),
@@ -849,7 +890,7 @@ export const register: Register = on => {
         ) : (
           <Text wrap="truncate-end">
             {ctx}
-            <Text dimColor> · reste </Text>
+            <Text dimColor mono>{'  reste '}</Text>
             {windows}
           </Text>
         ),
@@ -965,21 +1006,20 @@ export const register: Register = on => {
     // Une barre en blocs fins (8 crans par case, de gauche à droite). Elle se raccourcit pour laisser
     // la place au chiffre qui la suit : le chiffre reste lisible même dans un panneau étroit.
     // Le rouge ne vaut que pour un quota (`isQuota`) : une part de répartition ou de coût garde sa couleur.
-    const level = (label: string, color: string, used: number, note: string, cells = wide, isQuota = false) => {
+    const level = (label: string, color: string, used: number, note: string, cells = wide, isQuota = false, mark: number | null = null) => {
       const room = Math.max(4, Math.min(cells, e.props.bodyColumns - 2 - 12 - 1 - note.length))
-      const { full, empty } = blocks(used, room)
+      const runs = blockRuns(used, mark, room, isQuota && used >= HIGH ? BAD : color)
 
       return (
         <Text wrap="truncate-end">
           <Text color={color} bold mono>
             {label.padEnd(12)}
           </Text>
-          <Text color={isQuota && used >= HIGH ? BAD : color} mono>
-            {full}
-          </Text>
-          <Text color={TRACK} mono>
-            {empty}
-          </Text>
+          {runs.map(r => (
+            <Text color={r.color} mono>
+              {r.text}
+            </Text>
+          ))}
           <Text bold> {note}</Text>
         </Text>
       )
@@ -1004,7 +1044,7 @@ export const register: Register = on => {
       const at = resetClock(w.resetsAt, withDate)
       const mark = pace(w, span, time)
       const eta = fullIn(w, span, time)
-      rows.push(level(label, color, w.percentUsed, `${used} ${unit}`, wide, true))
+      rows.push(level(label, color, w.percentUsed, `${used} ${unit}`, wide, true, mark))
       rows.push(
         <Text wrap="wrap">
           <Text dimColor>{left ? `reset dans ${left}${at ? ` · ${at}` : ''}` : 'reset inconnu'}</Text>

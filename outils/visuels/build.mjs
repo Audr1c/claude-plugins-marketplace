@@ -93,7 +93,7 @@ pages['docs/banniere.png'] = page('dark', `
 <span style="color:#A6A39A">/plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c</pre>
   </div>
   <div style="flex:1;display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0">
-    ${card('tracker-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:15px">${tb.rythme.replace(/ · reset dans[^<]*/g, '')}</div>`)}
+    ${card('tracker-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:13.5px">${tb.rythme}</div>`)}
     ${card('reglages', 'Implication, explication, challenge : de low à ultra', `<div style="display:flex;align-items:center;gap:26px"><div style="font-size:24px;padding:4px 12px;border:1px solid var(--line);border-radius:12px;background:#141413">${rg.footer}</div><div style="font-size:13.5px;line-height:1.8;white-space:nowrap">${[['#6A9BCC', 'Implication', 'medium', "tu valides l'orientation"], ['#8B6FB0', 'Explication', 'high', '+ le pourquoi, le piège'], ['#D97757', 'Challenge', 'xhigh', 'je cherche les failles']].map(([c, n, l, m]) => `<div><b style="color:${c}">${n}</b> <span style="color:var(--dim)">· ${l} · ${m}</span></div>`).join('')}</div></div>`)}
   </div>
 </div>`, 1280)

@@ -22,14 +22,14 @@ Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-
 
 - **Bande au-dessus du prompt** : une barre en braille par fenêtre. La partie pleine est la part **utilisée**. Un repère clair marque le **rythme**, c'est-à-dire la part de la fenêtre déjà écoulée : si la barre le dépasse, tu consommes plus vite que le temps ne passe. Un clic sur le bouton de la bande passe d'une version à l'autre.
 - **Trois versions** :
-  - `mini` : des barres courtes et le pourcentage ;
-  - `rythme` (par défaut) : des barres plus longues, la marge ou le dépassement par rapport au rythme, et le reset ;
+  - `mini` : des barres courtes, le repère de rythme et le pourcentage ;
+  - `rythme` (par défaut) : des barres plus longues, l'heure du reset et le temps restant (`17h30 (1h25)`), puis la marge par rapport au rythme (`+21%⁵ marge`, négative et en rouge en cas de dépassement), le tout aligné en colonnes ;
   - `detail` : en plus, une estimation de « plein dans ~… » quand tu vas trop vite.
 
   ![Les trois versions de la bande : Mini, Rythme et Détail](docs/versions.png)
 
 - **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
-- **Panneau d'usage** : barres détaillées, heure de reset en heure locale, coût par famille de modèles (Opus, Sonnet, Fable, Haiku). Avec le tracker, il affiche aussi les fenêtres de 5 h qui restent avant le reset de la semaine, la valeur d'un %⁷ en dollars aux prix de l'API et l'âge du dernier relevé.
+- **Panneau d'usage** : barres détaillées avec le repère de rythme, heure de reset en heure locale, coût par famille de modèles (Opus, Sonnet, Fable, Haiku). Avec le tracker, il affiche aussi les fenêtres de 5 h qui restent avant le reset de la semaine, la valeur d'un %⁷ en dollars aux prix de l'API et l'âge du dernier relevé.
 - **Mémoire** : la version choisie reste d'une session à l'autre.
 
 <p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : quota, budget restant, répartition, coût des tokens, coût au prix de l'API"></p>
@@ -84,6 +84,7 @@ Le mod cherche son dernier relevé dans cet ordre :
 
 ## Nouveautés
 
+- **0.3.0** : le repère de rythme s'affiche aussi en Mini et dans le panneau (5 h et semaine). Les lignes de la bande sont plus courtes et alignées en colonnes.
 - **0.2.0** : le mod trouve le tracker où qu'il soit (`/bars tracker <chemin>` ou son serveur local), même quand le plugin est installé par la marketplace. Le panneau indique la source du relevé.
 - **0.1.0** : première version.
 
