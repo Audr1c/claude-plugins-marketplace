@@ -1,6 +1,6 @@
 {
   "name": "tracker-bars",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Barres au-dessus du prompt : usage de la fenêtre de 5 h, de la semaine et du contexte, avec un repère de rythme, aux couleurs de claude-usage-tracker.",
   "author": {
     "name": "Audr1c",

@@ -84,6 +84,7 @@ Le mod cherche son dernier relevé dans cet ordre :
 
 ## Nouveautés
 
+- **0.4.0** : la valeur d'un %⁷ en dollars tient compte des promotions (« usage ×2 ») et des changements de forfait, avec le tracker 1.2.0. Prix d'Opus 5.6 et Sonnet 5.6. Un forfait sans limite de 5 h n'affiche plus rien sur cette fenêtre.
 - **0.3.0** : le repère de rythme s'affiche aussi en Mini et dans le panneau (5 h et semaine). Les lignes de la bande sont plus courtes et alignées en colonnes.
 - **0.2.0** : le mod trouve le tracker où qu'il soit (`/bars tracker <chemin>` ou son serveur local), même quand le plugin est installé par la marketplace. Le panneau indique la source du relevé.
 - **0.1.0** : première version.

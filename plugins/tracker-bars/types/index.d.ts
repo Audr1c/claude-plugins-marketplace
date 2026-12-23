@@ -28,10 +28,14 @@ export type Api = {
   days: number
 }
 
+/** Une promotion en cours : `mult` fois plus d'usage par point de quota, entre deux dates ISO. */
+export type Promo = { mult: number; start: string; end: string }
+
 /** Ce que le mod garde du `latest.json` de claude-usage-tracker. */
 export type Tracker = {
   fetchedAt: string | null
   ratio: number | null
+  promo: Promo | null
   ratioDaily: number[]
   cacheHit: number | null
   messages: number | null

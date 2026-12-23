@@ -144,3 +144,33 @@ test('the prompt footer shows the ultra-mini, and the pane keeps its numbers whe
   expect(five?.text.length).toBeLessThanOrEqual(28)
   await pane.unmount()
 })
+
+test('a promotion does not mix with normal days, and a plan without a 5-hour limit hides that window', async ($, on) => {
+  const day = (d: string, d7: number, d7_base: number, old_plan = false) => ({
+    day: d, d7, d7_base, d7_code: d7, d7_code_base: d7_base, old_plan, models: { 'claude-opus-5-6': [0, 4000000, 0, 0, 1, 0, 0] },
+  })
+  const latest = {
+    ...JSON.parse(LATEST),
+    five_hour: { pct: null, resets_at: null },
+    hourly_5h: [[new Date(0).toISOString(), 12]],
+    promo: { id: 'x', mult: 2, start: new Date(-1000).toISOString(), end: new Date(3600_000).toISOString() },
+    tokens: { days: [day('2025-12-01', 40, 40, true), day('2025-12-28', 10, 10), day('2025-12-29', 10, 10), day('2026-01-01', 5, 10)] },
+  }
+  on('session.usage', () => ({ value: { ...USAGE, rateLimits: USAGE.rateLimits.slice(1) } }))
+  on('clock.now', () => ({ value: 0 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('store.get', () => ({ value: undefined }))
+  on('fs.read', () => ({ value: JSON.stringify(latest) }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  // 80 $ pour 10 points au tarif normal = 8 $ ; ×2 en ce moment = 16 $, et 71 points restants = 1136 $.
+  expect((await ui.find({ type: 'Text', text: /^Opus.*\/%⁷/ }))?.text).toMatch(/16,0 \$\/%⁷/)
+  expect((await ui.find({ type: 'Text', text: /^Opus.*1136 \$/ }))?.text).toBeTruthy()
+  expect((await ui.find({ type: 'Text', text: /^Promotion/ }))?.text).toMatch(/×2/)
+  expect(await ui.find({ type: 'Text', text: /5 h/ })).toBeUndefined()
+  await ui.unmount()
+})
