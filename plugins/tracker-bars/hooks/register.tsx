@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Api, Family, Levels, Rate, Tokens, Tracker, Variant, Window } from '../types'
+import type { Api, Family, Levels, Promo, Rate, Tokens, Tracker, Variant, Window } from '../types'
 
 // Palette de claude-usage-tracker (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
@@ -270,23 +270,25 @@ const PRICES: Record<string, ReturnType<typeof P>> = {
   'claude-fable-5-2': P(8, 40, 0.2),
   'claude-fable-5-1': P(10, 50, 0.25),
   'claude-fable-5': P(10, 50, 1),
+  'claude-opus-5-6': P(4, 20, 0.2),
   'claude-opus-5-5': P(4, 20, 0.2),
   'claude-opus-5': P(5, 25, 0.5),
   'claude-opus-4-8': P(5, 25, 0.5),
   'claude-opus-4-7': P(5, 25, 0.5),
   'claude-opus-4-6': P(5, 25, 0.5),
+  'claude-sonnet-5-6': P(2, 10, 0.1),
   'claude-sonnet-5-5': P(2, 10, 0.1),
   'claude-sonnet-5': P(2, 10, 0.2),
   'claude-sonnet-4-6': P(3, 15, 0.3),
-  // Lecture de cache de Haiku 5.5 : 0,1× supposé (non publié).
+  // Haiku 5.5 : requêtes jusqu'à 100 k tokens.
   'claude-haiku-5-5': P(0.1, 0.5, 0.01),
   'claude-haiku-4-5': P(1, 5, 0.1),
 }
 const FAMILIES = ['fable', 'opus', 'sonnet', 'haiku'] as const
 const LATEST: Record<string, string> = {
   fable: 'claude-fable-5-2',
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
+  opus: 'claude-opus-5-6',
+  sonnet: 'claude-sonnet-5-6',
   haiku: 'claude-haiku-5-5',
 }
 const familyOf = (id: string): string => FAMILIES.find(f => id.includes(f)) ?? 'other'
@@ -369,6 +371,9 @@ const t95 = (dof: number) => (dof < 1 ? Infinity : (T95[dof - 1] ?? 1.96 + 2.4 /
  * Les points sont ceux de Claude Code quand la répartition par produit existe, sinon ceux de la semaine entière,
  * qui comptent aussi Cowork et les chats : ceux-là ne font qu'ajouter des points, donc les jours qui en ont nettement
  * plus que prévu sont écartés et le calcul est refait. Jours sous 3 points écartés aussi.
+ * Pendant une promotion (« usage ×2 »), un point paie plus de travail : le tracker (1.2.0) donne aussi les points
+ * ramenés au tarif normal (`d7_base`, `d7_code_base`), et marque les jours d'un ancien forfait (`old_plan`), écartés.
+ * Les valeurs obtenues sont donc hors promotion ; `atRate` les remet au taux du moment pour l'affichage.
  * Moindres carrés pondérés (poids 1 / points) ; l'intervalle est celui à 95 % de l'ajustement (t de Student).
  */
 const toApi = (d: any, now: number): Api => {
@@ -399,11 +404,16 @@ const toApi = (d: any, now: number): Api => {
   const rows: { pts: number; x: number[]; total: number }[] = []
 
   for (const x of all) {
-    const pts = cc.get(x?.day) ?? num(x?.d7)
+    const d7 = num(x?.d7)
+    const base = num(x?.d7_base)
+    const code = num(x?.d7_code)
+    const shown = code ?? cc.get(x?.day) ?? d7
+    const factor = d7 !== null && d7 > 0 && base !== null && base > 0 ? base / d7 : 1
+    const pts = shown === null ? null : code !== null ? (num(x?.d7_code_base) ?? shown * factor) : shown * factor
     const c = byFamily(x?.models)
     const total = c.total ?? 0
 
-    if (pts !== null && pts >= 3 && total > 0 && (c.other ?? 0) <= total * 0.05) {
+    if (!x?.old_plan && shown !== null && shown >= 3 && pts !== null && total > 0 && (c.other ?? 0) <= total * 0.05) {
       rows.push({ pts, x: FITTED.map(f => c[f] ?? 0), total })
     }
   }
@@ -500,16 +510,32 @@ const toApi = (d: any, now: number): Api => {
   return { ...out, kept: kept.length }
 }
 
+/** La promotion du dernier relevé si elle court encore (`now` en ms), sinon null. */
+const promoAt = (p: Promo | null, now: number): Promo | null =>
+  p !== null && Date.parse(p.start) <= now && now < Date.parse(p.end) ? p : null
+
+/** Une valeur mesurée hors promotion, au taux du moment. */
+const atRate = (r: Rate | null, mult: number): Rate | null =>
+  r === null ? null : { ...r, usd: r.usd * mult, lo: r.lo * mult, hi: r.hi * mult }
+
+const toPromo = (p: any): Promo | null =>
+  p && typeof p.start === 'string' && typeof p.end === 'string' && (num(p.mult) ?? 0) > 1
+    ? { mult: p.mult, start: p.start, end: p.end }
+    : null
+
 const toTracker = (text: string, now: number): Tracker => {
   const d = JSON.parse(text) ?? {}
   const week = d.tokens?.week ?? null
   const rows: unknown[] = Array.isArray(d.breakdown?.rows) ? d.breakdown.rows : []
   const hourly: unknown[] = Array.isArray(d.hourly_5h) ? d.hourly_5h : []
   const daily: unknown[] = Array.isArray(d.ratio_daily) ? d.ratio_daily : []
+  const hasFive = !d.five_hour || num(d.five_hour.pct) !== null
 
   return {
     fetchedAt: typeof d.fetched_at === 'string' ? d.fetched_at : null,
-    ratio: num(d.ratio_estimate),
+    // Un forfait sans limite de 5 h : ni ratio, ni fenêtres restantes, ni usage par heure.
+    ratio: hasFive ? num(d.ratio_estimate) : null,
+    promo: toPromo(d.promo),
     ratioDaily: daily.map((r: any) => num(r?.ratio) ?? 0).slice(-21),
     cacheHit: num(week?.cache_hit),
     messages: num(week?.messages),
@@ -526,7 +552,7 @@ const toTracker = (text: string, now: number): Tracker => {
       .map((r: any) => ({ name: String(r?.name ?? '?'), pct: num(r?.pct) ?? 0 }))
       .filter(r => r.pct > 0)
       .sort((a, b) => b.pct - a.pct),
-    hourly: hourly
+    hourly: (hasFive ? hourly : [])
       .filter((h: any) => Array.isArray(h) && typeof h[0] === 'string')
       .map((h: any): [string, number] => [h[0], num(h[1]) ?? 0])
       .slice(-48),
@@ -1190,7 +1216,9 @@ export const register: Register = on => {
 
         const NAME: Record<Family, string> = { opus: 'Opus', sonnet: 'Sonnet', fable: 'Fable', haiku: 'Haiku' }
         const WHY = { usage: "pas mesurable : jamais un quart du coût d'une journée", fit: 'pas mesurable : les jours se contredisent' }
-        const fams = FITTED.map(f => [NAME[f], FAMILY_COLOR[f] ?? MUTED, api.rates[f], api.why[f]] as const)
+        const promo = promoAt(data.promo, time)
+        const mult = promo?.mult ?? 1
+        const fams = FITTED.map(f => [NAME[f], FAMILY_COLOR[f] ?? MUTED, atRate(api.rates[f], mult), api.why[f]] as const)
 
         if (fams.some(([, , r]) => r)) {
           // Une échelle commune aux barres d'erreur : de 0 au plus haut des bornes finies.
@@ -1199,6 +1227,14 @@ export const register: Register = on => {
             0.01,
           )
           const span = Math.max(12, Math.min(26, e.props.bodyColumns - 36))
+
+          if (promo) {
+            rows.push(
+              <Text color={VIOLET} wrap="wrap">
+                Promotion ×{mult} jusqu'au {resetClock(promo.end, true)} : un %⁷ vaut {mult} fois plus que d'habitude
+              </Text>,
+            )
+          }
 
           rows.push(<Text dimColor>Valeur de 1 %⁷ (├─●─┤ = intervalle à 95 %)</Text>)
 
@@ -1231,7 +1267,8 @@ export const register: Register = on => {
             }
           }
 
-          rows.push(<Text dimColor>Reste au prix de l'API · fenêtre 5 h · semaine</Text>)
+          const hasFive = now.fiveHour !== null && data.ratio !== null
+          rows.push(<Text dimColor>Reste au prix de l'API · {hasFive ? 'fenêtre 5 h · ' : ''}semaine</Text>)
           const left5 =
             now.fiveHour && data.ratio !== null ? ((100 - now.fiveHour.percentUsed) / 100) * data.ratio : null
           const left7 = now.sevenDay ? 100 - now.sevenDay.percentUsed : null
@@ -1245,8 +1282,8 @@ export const register: Register = on => {
                   <Text color={color} bold mono>
                     {label.padEnd(12)}
                   </Text>
-                  <Text>{span$(r, left5)}</Text>
-                  <Text dimColor> · </Text>
+                  {hasFive ? <Text>{span$(r, left5)}</Text> : null}
+                  {hasFive ? <Text dimColor> · </Text> : null}
                   <Text>{span$(r, left7)}</Text>
                 </Text>,
               )
