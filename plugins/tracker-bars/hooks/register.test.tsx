@@ -293,3 +293,85 @@ test('two drawings within the same minute are identical, and every image says it
   expect(await draw()).toEqual(first)
   expect(first.every(p => Number(p.width) > 0 && Number(p.height) > 0)).toBe(true)
 })
+
+/** Un moteur minimal pour les mises à jour : un store, GitHub et le serveur local du tracker. */
+const updatesEngine = (on: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1], published: string, site: unknown = null) => {
+  const seen = { now: 100 * 86_400_000, kept: new Map<string, unknown>(), asked: 0, toasts: [] as string[], copied: [] as string[] }
+  on('session.usage', () => ({ value: USAGE }))
+  on('clock.now', () => ({ value: seen.now }))
+  on('store.get', (_, e) => ({ value: seen.kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    seen.kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('fs.read', (_, e) => {
+    if (e.path.endsWith('plugin.json')) {
+      return { value: JSON.stringify({ version: '0.9.0' }) }
+    }
+
+    throw new Error('ENOENT')
+  })
+  on('http.fetch', (_, e) => {
+    const isGithub = e.url.startsWith('https://raw.githubusercontent.com/')
+    seen.asked += isGithub ? 1 : 0
+    const text = isGithub ? published : e.url.endsWith('/api/v1/update') && site ? JSON.stringify(site) : null
+
+    return { value: { ok: text !== null, status: text === null ? 503 : 200, headers: {}, text: text ?? '' } }
+  })
+  on('ui.toast', (_, e) => {
+    seen.toasts.push(JSON.stringify(e))
+
+    return { value: undefined }
+  })
+  on('ui.copy', (_, e) => {
+    seen.copied.push(e.text)
+
+    return { value: { isCopied: true } }
+  })
+
+  return seen
+}
+
+test('a new version of the mod or of the tracker is announced once, with the command to copy', async ($, on) => {
+  const seen = updatesEngine(on, JSON.stringify({ version: '0.10.0' }), { current: '1.3.0', latest: '1.4.0', available: true })
+
+  // 0.10 est plus récent que 0.9 : on compare des nombres.
+  expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/tracker-bars 0\.10\.0 .*0\.9\.0[^]*1\.4\.0/)
+  expect(seen.toasts.length).toBe(2)
+  await $.command.run({ ...RUN, args: 'updates' })
+  expect(seen.toasts.length).toBe(2)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'copy-mod' })
+  await ui.press({ key: 'copy-site' })
+  expect(seen.copied).toEqual(['claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c', 'python app/run.py update'])
+  await ui.unmount()
+})
+
+test('GitHub is read once a day at most, never when turned off, and an odd answer is ignored', async ($, on) => {
+  const seen = updatesEngine(on, '<html>404')
+  await $.command.run({ ...RUN, args: 'updates on' })
+  await $.command.run({ ...RUN, args: 'updates on' })
+  expect(seen.asked).toBe(1)
+  seen.now += 86_400_000
+  await $.command.run({ ...RUN, args: 'updates on' })
+  expect(seen.asked).toBe(2)
+  expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/no newer version/)
+
+  seen.now += 86_400_000
+  const before = seen.asked
+  expect((await $.command.run({ ...RUN, args: 'maj off' })).text).toMatch(/off/)
+  await $.command.run({ ...RUN, args: 'updates' })
+  expect(seen.asked).toBe(before)
+  expect(seen.toasts).toEqual([])
+})
+
+test('without the tracker, the pane offers its install command and its guide', async ($, on) => {
+  const seen = updatesEngine(on, '{}')
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'copy-install' })
+  expect(seen.copied.join()).toMatch(/^git clone https:\/\/github\.com\/Audr1c\/QuotaClaude\.git/)
+  expect((await ui.find({ type: 'Link' }))?.props.href).toMatch(/^https:\/\/github\.com\/Audr1c\/QuotaClaude/)
+  await ui.unmount()
+})

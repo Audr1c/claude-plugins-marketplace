@@ -19,10 +19,12 @@ Dans Claude Code (terminal ou onglet Code de l'application de bureau) :
 /plugin install reglages@audr1c
 ```
 
-Pour mettre à jour le catalogue et les plugins :
+Pour mettre à jour le catalogue, puis chaque plugin, dans un terminal (ensuite `/reload-plugins` dans Claude Code) :
 
-```
-/plugin marketplace update audr1c
+```bash
+claude plugin marketplace update audr1c
+claude plugin update tracker-bars@audr1c
+claude plugin update reglages@audr1c
 ```
 
 Les mods (bandes, panneaux, pied du prompt) ne s'affichent que dans l'**application de bureau**. Les skills de `reglages` marchent partout.
