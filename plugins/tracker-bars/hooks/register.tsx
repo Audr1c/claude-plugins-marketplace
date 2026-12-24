@@ -92,6 +92,8 @@ const LOCAL_SERVER = 'local-server'
 
 const levels = atom({ plugin: 'tracker-bars', key: 'levels' } as const, null)
 const variant = atom({ plugin: 'tracker-bars', key: 'variant' } as const, 'rythme')
+// Compte les clics sur « Ouvrir le tracker » : le bouton change de clé à chaque fois (voir le panneau).
+const siteClicks = atom({ plugin: 'tracker-bars', key: 'siteClicks' } as const, 0)
 const tracker = atom({ plugin: 'tracker-bars', key: 'tracker' } as const, null)
 const lang = atom({ plugin: 'tracker-bars', key: 'lang' } as const, 'en')
 
@@ -462,8 +464,12 @@ const ringSvg = (rings: Ring[], center: { text: string; color: string; y: number
 const AXIS = '#7F7C75'
 const FAMILY_ORDER = ['opus', 'fable', 'sonnet', 'haiku', 'other'] as const
 const n2 = (n: number) => Number(n.toFixed(2))
-const chartSvg = (width: number, height: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="system-ui, sans-serif" font-size="12" fill="${AXIS}">${body}</svg>`
+type Drawing = { source: string; width: number; height: number }
+const chartSvg = (width: number, height: number, body: string): Drawing => ({
+  width,
+  height,
+  source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="system-ui, sans-serif" font-size="12" fill="${AXIS}">${body}</svg>`,
+})
 const label = (x: number, y: number, text: string, anchor = 'middle', bold = false) =>
   `<text x="${n2(x)}" y="${n2(y)}" text-anchor="${anchor}"${bold ? ' font-weight="600"' : ''}>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`
 
@@ -475,7 +481,7 @@ const column = (x: number, base: number, w: number, h: number, color: string, op
 }
 
 /** Une barre entière découpée en parts, séparées par un vide. */
-const shareSvg = (width: number, parts: { value: number; color: string }[]): string => {
+const shareSvg = (width: number, parts: { value: number; color: string }[]): Drawing => {
   const total = parts.reduce((s, p) => s + p.value, 0)
   const room = width - 2 * (parts.length - 1)
   let x = 0
@@ -491,7 +497,7 @@ const shareSvg = (width: number, parts: { value: number; color: string }[]): str
 }
 
 /** Une case par fenêtre de 5 h de la semaine : pleines, celles qui restent ; la dernière l'est en partie. */
-const pipsSvg = (width: number, left: number, all: number): string => {
+const pipsSvg = (width: number, left: number, all: number): Drawing => {
   const count = Math.max(1, Math.ceil(all - 0.05))
   const w = Math.min(44, (width - 4 * (count - 1)) / count)
   const body = Array.from({ length: count }, (_, i) => {
@@ -508,7 +514,7 @@ const pipsSvg = (width: number, left: number, all: number): string => {
 }
 
 /** Les 24 dernières heures : une colonne par heure, l'heure écrite toutes les 6 h, le pic chiffré. */
-const hoursSvg = (width: number, values: number[], hourOf: (i: number) => string, peak: string): string => {
+const hoursSvg = (width: number, values: number[], hourOf: (i: number) => string, peak: string): Drawing => {
   const [top, base] = [18, 74]
   const max = Math.max(...values, 1)
   const step = width / values.length
@@ -521,7 +527,7 @@ const hoursSvg = (width: number, values: number[], hourOf: (i: number) => string
 }
 
 /** Une colonne par jour, empilée par famille de modèles, avec son total et l'initiale du jour. */
-const daysSvg = (width: number, days: { name: string; total: string; parts: { value: number; color: string }[] }[]): string => {
+const daysSvg = (width: number, days: { name: string; total: string; parts: { value: number; color: string }[] }[]): Drawing => {
   const [top, base] = [20, 96]
   const max = Math.max(...days.map(d => d.parts.reduce((s, p) => s + p.value, 0)), 0.01)
   const step = width / days.length
@@ -546,7 +552,7 @@ const daysSvg = (width: number, days: { name: string; total: string; parts: { va
 }
 
 /** Un point par jour mesuré, et la valeur retenue en pointillés ; l'échelle va du plus bas au plus haut. */
-const dotsSvg = (width: number, values: (number | null)[], now: number, unit: (v: number) => string, ends: [string, string]): string => {
+const dotsSvg = (width: number, values: (number | null)[], now: number, unit: (v: number) => string, ends: [string, string]): Drawing => {
   const known = values.filter((v): v is number => v !== null)
   const [lo, hi] = [Math.min(...known, now), Math.max(...known, now)]
   const [top, base, left] = [8, 66, 44]
@@ -1266,11 +1272,13 @@ export const register: Register = on => {
       now = toLevels(usage.context, usage.rateLimits)
     }
 
-    const time = await $.clock.now()
+    // À la minute près : le panneau est redessiné à chaque défilement, et une image dont la source change est rechargée.
+    const time = Math.floor((await $.clock.now()) / 60_000) * 60_000
     const { Box, Button, Text } = $.ui.resolve(e)
     const currentLang = await read($, lang)
     const { t, decimal, pct, money, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
     const isText = e.surface === 'terminal'
+    const clicks = await read($, siteClicks)
     const wide = Math.max(10, Math.min(30, e.props.bodyColumns - 20))
 
     // Une barre en blocs fins (8 crans par case, de gauche à droite). Elle se raccourcit pour laisser
@@ -1328,7 +1336,7 @@ export const register: Register = on => {
     const chartWidth = Math.round(Math.max(230, Math.min(560, (e.props.bodyColumns - 2) * 7.2)))
 
     /** Un graphique sous son titre, le chiffre à retenir en face. Un terminal, qui ne dessine pas d'image, garde `plain`. */
-    const chart = (name: string, figure: string, svg: string, plain: string, color: string) => {
+    const chart = (name: string, figure: string, svg: Drawing, plain: string, color: string) => {
       const drawing = () => {
         if (e.surface === 'terminal') {
           return <Text color={color} mono wrap="truncate-end">{plain}</Text>
@@ -1336,7 +1344,8 @@ export const register: Register = on => {
 
         const { Svg } = $.ui.resolve(e)
 
-        return <Svg source={svg} alt={figure === '' ? name : `${name} : ${figure}`} />
+        // Taille annoncée : sans elle, l'image fait 0 px le temps de se charger, et le panneau remonte tout seul.
+        return <Svg source={svg.source} width={svg.width} height={svg.height} alt={figure === '' ? name : `${name} : ${figure}`} />
       }
 
       rows.push(
@@ -1543,7 +1552,18 @@ export const register: Register = on => {
       <Box flexDirection="column" paddingX={1}>
         {rows}
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
-          <Button key="site" label={t.openSite} variant="primary" onPress={() => openSite($)} />
+          {/* Un bouton cliqué garde le focus, et l'app maintient à l'écran ce qui a le focus : le panneau ne pouvait plus
+              défiler. L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre bouton, sans focus. */}
+          <Button
+            key={`site-${clicks}`}
+            label={t.openSite}
+            variant="primary"
+            onPress={async () => {
+              await update($, siteClicks, n => n + 1)
+              $.ui.invalidate('ui.render')
+              await openSite($)
+            }}
+          />
           <Button
             key="reload"
             label={t.reload}

@@ -254,12 +254,40 @@ test('the tracker button opens the site, and says so when the tracker is not run
   })
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'site' })
+  await ui.press({ key: 'site-0' })
   expect(ran).toEqual([['xdg-open', 'http://127.0.0.1:8765/web/index.html']])
 
   isUp = false
-  await ui.press({ key: 'site' })
+  // Après un clic, c'est un autre bouton : l'ancien ne retient plus le focus ni le défilement.
+  expect(await ui.find({ key: 'site-0' })).toBeUndefined()
+  await ui.press({ key: 'site-1' })
   expect(ran.length).toBe(1)
   expect(toasts.join()).toMatch(/not running/)
   await ui.unmount()
+})
+
+test('two drawings within the same minute are identical, and every image says its size', async ($, on) => {
+  let now = 60_000
+  on('session.usage', () => ({ value: USAGE }))
+  on('clock.now', () => ({ value: now }))
+  on('clock.every', () => ({ value: undefined }))
+  on('store.get', () => ({ value: undefined }))
+  on('fs.read', () => ({ value: LATEST }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const draw = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const images = (await ui.findAll({ type: 'Svg' })).map(x => x.props)
+    await ui.unmount()
+
+    return images
+  }
+
+  const first = await draw()
+  now += 41_234
+  expect(first.length).toBeGreaterThan(3)
+  expect(await draw()).toEqual(first)
+  expect(first.every(p => Number(p.width) > 0 && Number(p.height) > 0)).toBe(true)
 })

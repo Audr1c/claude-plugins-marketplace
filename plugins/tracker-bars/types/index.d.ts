@@ -45,6 +45,7 @@ declare module 'claude-code' {
       variant: Variant
       lang: Lang
       tracker: Tracker | null
+      siteClicks: number
     }
   }
 }
