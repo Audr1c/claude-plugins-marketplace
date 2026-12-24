@@ -5,13 +5,16 @@ import type { Api, Family, Lang, Levels, Promo, Rate, Tokens, Tracker, Variant, 
 
 // Palette de claude-usage-tracker (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
-const BLUE = '#6A9BCC'
+const BLUE = '#6497CA' // un peu plus soutenu que dans le widget sombre : 3:1 au moins sur fond clair et sur fond sombre
 const CLAY = '#D97757'
 const VIOLET = '#8B6FB0'
 const SAGE = '#6B8F4E'
 const MUTED = '#A6A39A'
-const FAMILY_COLOR: Record<string, string> = { opus: '#6A9BCC', sonnet: '#8B6FB0', haiku: '#6B8F4E', fable: '#D97757' }
+const FAMILY_COLOR: Record<string, string> = { opus: BLUE, sonnet: '#8B6FB0', haiku: '#6B8F4E', fable: '#D97757' }
 const BAD = '#C2453B'
+// Textes d'état : les clés du thème de l'app, lisibles en clair comme en sombre (un hex fixe ne peut pas l'être dans les deux).
+const OVER = 'error'
+const UNDER = 'success'
 // Couleurs du thème de l'application : elles suivent le mode clair ou sombre.
 // Le fond d'une barre est une trame claire : lisible en mode clair comme en mode sombre.
 const TRACK = '#A6A39A'
@@ -136,6 +139,8 @@ const EN = {
   quota: 'Quota',
   resetIn: (d: string) => `resets in ${d}`,
   resetUnknown: 'reset unknown',
+  full: (d: string, at: string) => `full · back in ${d}${at ? ` · ${at}` : ''}`,
+  noQuota: 'No quota figures yet: they arrive with the first reply of the session.',
   overPace: (v: string) => `${v} over pace`,
   underPace: (v: string) => `${v} of slack`,
   noTrackerPane: 'No reading found. Start the tracker server (python app/run.py start), or set its folder: /bars tracker <path>.',
@@ -154,7 +159,7 @@ const EN = {
   cacheHit: (p: string) => `cache hit rate ${p}`,
   thinking: (p: string) => `thinking ${p} of output`,
   subagents: (p: string) => `subagents ${p}`,
-  messages: (n: number) => `${n} messages`,
+  messages: (n: number) => (n === 1 ? '1 message' : `${n.toLocaleString('en-GB')} messages`),
   tokensPerPoint: (n: string) => `${n} tok per %⁷`,
   costPerDay: (n: number) => `Cost per day (last ${n} active days)`,
   today: 'Today',
@@ -213,6 +218,8 @@ const FR: typeof EN = {
   quota: 'Quota',
   resetIn: d => `reset dans ${d}`,
   resetUnknown: 'reset inconnu',
+  full: (d, at) => `plein · reprise dans ${d}${at ? ` · ${at}` : ''}`,
+  noQuota: "Pas encore de chiffres de quota : ils arrivent avec la première réponse de la session.",
   overPace: v => `${v} au-dessus du rythme`,
   underPace: v => `${v} de marge`,
   noTrackerPane: 'Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : /bars tracker <chemin>.',
@@ -231,7 +238,7 @@ const FR: typeof EN = {
   cacheHit: p => `taux de cache ${p}`,
   thinking: p => `réflexion ${p} de la sortie`,
   subagents: p => `sous-agents ${p}`,
-  messages: n => `${n} messages`,
+  messages: n => (n === 1 ? '1 message' : `${n.toLocaleString('fr-FR')} messages`),
   tokensPerPoint: n => `${n} tok par %⁷`,
   costPerDay: n => `Coût par jour (${n} derniers jours actifs)`,
   today: "Aujourd'hui",
@@ -262,7 +269,13 @@ const locale = (lang: Lang) => {
   const isFr = lang === 'fr'
   const t = isFr ? FR : EN
 
-  const decimal = (n: number, digits = 1): string => (isFr ? n.toFixed(digits).replace('.', ',') : n.toFixed(digits))
+  /** 11722.5 : « 11 722,5 » en français, « 11,722.5 » en anglais. */
+  const decimal = (n: number, digits = 1): string => {
+    const [whole = '', part] = n.toFixed(digits).split('.')
+    const grouped = whole.replace(/\B(?=(\d{3})+$)/g, isFr ? '\u202f' : ',')
+
+    return part === undefined ? grouped : `${grouped}${isFr ? ',' : '.'}${part}`
+  }
 
   /** Une valeur et son unité : « 28 % » en français, « 28% » en anglais. */
   const pct = (n: number | string, unit = '%'): string => (isFr ? `${n} ${unit}` : `${n}${unit}`)
@@ -279,6 +292,10 @@ const locale = (lang: Lang) => {
   }
 
   const count = (n: number): string => {
+    if (n >= 1e9) {
+      return pct(decimal(n / 1e9), isFr ? 'Md' : 'B')
+    }
+
     if (n >= 1e6) {
       return pct(decimal(n / 1e6, n >= 1e8 ? 0 : 1), 'M')
     }
@@ -369,6 +386,9 @@ const toLevels = (context: SessionContextUsage, limits: readonly SessionRateLimi
   sevenDay: pick(limits, 'seven_day'),
   contextPercent: context.percent ?? null,
 })
+
+/** Un nom trop long pour sa colonne : coupé avec « … », jamais en silence. */
+const clip = (name: string, max: number) => (name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name)
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 
@@ -1086,14 +1106,14 @@ export const register: Register = on => {
 
       if (!isMini && mark !== null) {
         parts.push(
-          <Text color={over ? BAD : SAGE} mono>
+          <Text color={over ? OVER : UNDER} mono>
             {`  ${`${over ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${unit} ${t.margin}`}
           </Text>,
         )
       }
 
       if (which === 'detail' && eta !== null) {
-        parts.push(<Text color={BAD} mono>{`  ${t.fullIn(shortDuration(eta))}`}</Text>)
+        parts.push(<Text color={OVER} mono>{`  ${t.fullIn(shortDuration(eta))}`}</Text>)
       }
 
       return <Text wrap="truncate-end">{parts}</Text>
@@ -1202,7 +1222,7 @@ export const register: Register = on => {
         )
 
         if (data.error) {
-          extras.push(<Text color={BAD}>{t.trackerLine(data.error)}</Text>)
+          extras.push(<Text color={OVER}>{t.trackerLine(data.error)}</Text>)
         }
       }
     }
@@ -1293,7 +1313,7 @@ export const register: Register = on => {
 
       return (
         <Text wrap="truncate-end">
-          <Text color={color} bold mono>
+          <Text bold mono>
             {label.padEnd(12)}
           </Text>
           {runs.map(r => (
@@ -1304,6 +1324,29 @@ export const register: Register = on => {
           <Text bold> {note}</Text>
         </Text>
       )
+    }
+
+    /** Jeton expiré (ou dans moins d'une heure) : une seule ligne, qui dit quoi faire. Sinon, l'erreur du tracker. */
+    const alerts = () => {
+      const expiry = data?.tokenExpiresAt ? Date.parse(data.tokenExpiresAt) - time : NaN
+      const text =
+        Number.isFinite(expiry) && expiry < 3600_000
+          ? expiry <= 0
+            ? t.tokenExpired
+            : t.tokenExpires(duration(expiry))
+          : data?.error
+            ? `${t.trackerError}${data.error}`
+            : ''
+
+      return text === ''
+        ? []
+        : [
+            <Box marginBottom={1}>
+              <Text color={OVER} wrap="wrap">
+                {text}
+              </Text>
+            </Box>,
+          ]
     }
 
     const title = (text: string) => (
@@ -1325,22 +1368,32 @@ export const register: Register = on => {
       const at = resetClock(w.resetsAt, withDate)
       const mark = pace(w, span, time)
       const eta = fullIn(w, span, time)
+      const isFull = used >= 100 && left !== ''
       rows.push(level(label, color, w.percentUsed, pct(used, unit), wide, true, mark))
       rows.push(
         <Text wrap="wrap">
-          <Text dimColor>{left ? `${t.resetIn(left)}${at ? ` · ${at}` : ''}` : t.resetUnknown}</Text>
-          {mark === null ? null : (
-            <Text color={used > mark ? BAD : SAGE}>
+          {isFull ? (
+            <Text color={OVER}>{t.full(left, at)}</Text>
+          ) : (
+            <Text dimColor>{left ? `${t.resetIn(left)}${at ? ` · ${at}` : ''}` : t.resetUnknown}</Text>
+          )}
+          {mark === null || isFull ? null : (
+            <Text color={used > mark ? OVER : UNDER}>
               {' · '}
               {used > mark ? t.overPace(pct(used - mark, unit)) : t.underPace(pct(mark - used, unit))}
             </Text>
           )}
-          {eta === null ? null : <Text color={BAD}>{` · ${t.fullIn(duration(eta))}`}</Text>}
+          {eta === null ? null : <Text color={OVER}>{` · ${t.fullIn(duration(eta))}`}</Text>}
         </Text>,
       )
     }
 
-    const rows = [<Text bold>{t.quota}</Text>]
+    // Ce qui empêche les chiffres d'être à jour passe en premier : en bas d'un long panneau, personne ne le voit.
+    const rows = [...alerts(), <Text bold>{t.quota}</Text>]
+
+    if (now.fiveHour === null && now.sevenDay === null && now.contextPercent === null) {
+      rows.push(<Text dimColor wrap="wrap">{t.noQuota}</Text>)
+    }
 
     if (now.fiveHour) {
       quota(t.fiveHour, BLUE, now.fiveHour, FIVE_HOURS, '%⁵', false)
@@ -1384,7 +1437,7 @@ export const register: Register = on => {
         rows.push(title(t.breakdown))
 
         for (const p of data.products) {
-          rows.push(level(p.name.slice(0, 11), CLAY, p.pct, pct(Math.round(p.pct))))
+          rows.push(level(clip(p.name, 11), CLAY, p.pct, pct(Math.round(p.pct))))
         }
       }
 
@@ -1495,8 +1548,8 @@ export const register: Register = on => {
           for (const [label, color, r, why] of fams) {
             if (!r) {
               rows.push(
-                <Text wrap="truncate-end">
-                  <Text color={color} bold mono>
+                <Text wrap="wrap">
+                  <Text bold mono>
                     {label.padEnd(12)}
                   </Text>
                   <Text dimColor>{t.why[why ?? 'usage']}</Text>
@@ -1505,17 +1558,18 @@ export const register: Register = on => {
             } else {
               rows.push(
                 <Text wrap="truncate-end">
-                  <Text color={color} bold mono>
+                  <Text bold mono>
                     {label.padEnd(12)}
                   </Text>
                   <Text color={color} mono>
                     {whisker(r, top * 1.05, span)}
                   </Text>
                   <Text bold> {money(r.usd)}/%⁷</Text>
-                  <Text dimColor>
-                    {' '}
-                    {money(r.lo)} – {money(r.hi)} · {pct(r.days, t.dayUnit)}{r.days < 3 ? ' ⚠' : ''}
-                  </Text>
+                </Text>,
+              )
+              rows.push(
+                <Text dimColor mono wrap="truncate-end">
+                  {' '.repeat(12)}{money(r.lo)} – {money(r.hi)} · {pct(r.days, t.dayUnit)}{r.days < 3 ? ' ⚠' : ''}
                 </Text>,
               )
             }
@@ -1529,11 +1583,11 @@ export const register: Register = on => {
           const span$ = (r: Rate, pts: number | null) =>
             pts === null ? '—' : `${money(r.usd * pts)} (${money(r.lo * pts)} – ${money(r.hi * pts)})`
 
-          for (const [label, color, r] of fams) {
+          for (const [label, , r] of fams) {
             if (r) {
               rows.push(
                 <Text wrap="wrap">
-                  <Text color={color} bold mono>
+                  <Text bold mono>
                     {label.padEnd(12)}
                   </Text>
                   {hasFive ? <Text>{span$(r, left5)}</Text> : null}
@@ -1554,7 +1608,6 @@ export const register: Register = on => {
       }
 
       const age = data.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
-      const expiry = data.tokenExpiresAt ? Date.parse(data.tokenExpiresAt) - time : NaN
       rows.push(
         <Box marginTop={1}>
           <Text dimColor>
@@ -1563,25 +1616,6 @@ export const register: Register = on => {
           </Text>
         </Box>,
       )
-
-      // Le tracker ne peut plus lire le quota une fois son jeton expiré : prévenir une heure avant.
-      if (Number.isFinite(expiry) && expiry < 3600_000) {
-        rows.push(
-          <Text color={BAD} wrap="wrap">
-            {expiry <= 0
-              ? t.tokenExpired
-              : t.tokenExpires(duration(expiry))}
-          </Text>,
-        )
-      }
-
-      if (data.error) {
-        rows.push(
-          <Text color={BAD} wrap="wrap">
-            {t.trackerError}{data.error}
-          </Text>,
-        )
-      }
     }
 
     return (

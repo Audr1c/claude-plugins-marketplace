@@ -35,8 +35,8 @@ const rg = run('./reglages.mjs', 'sc-rg.json')
 
 const CSS = `
 @font-face { font-family: Plex; src: local("IBM Plex Sans"), local("IBMPlexSans"); }
-:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; }
-.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; }
+:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; --error:#B53333; --success:#4A7030; }
+.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; --error:#F0857C; --success:#9CC27E; }
 * { box-sizing:border-box; margin:0; }
 body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-serif; font-size:15px; color:var(--fg); }
 .mono, .btn, pre, code { font-family:"Cascadia Mono","DejaVu Sans Mono",monospace; }

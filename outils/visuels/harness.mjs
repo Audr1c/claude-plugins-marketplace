@@ -10,6 +10,9 @@ globalThis.Fragment = 'Fragment'
 
 const C = { Box: 'Box', Text: 'Text', Button: 'Button' }
 
+// Theme keys follow the app's mode; any other colour is raw.
+const paint = c => (c === 'text' ? 'var(--fg)' : ['error', 'success'].includes(c) ? `var(--${c})` : c)
+
 const toHtml = node => {
   if (node === null || node === undefined || node === false || node === true) return ''
   if (typeof node === 'string' || typeof node === 'number') return esc(node)
@@ -19,7 +22,7 @@ const toHtml = node => {
   if (node.type === 'Fragment') return kids
   if (node.type === 'Text') {
     const st = []
-    if (p.color) st.push(`color:${p.color === 'text' ? 'var(--fg)' : p.color}`)
+    if (p.color) st.push(`color:${paint(p.color)}`)
     if (p.backgroundColor) st.push(`background:${p.backgroundColor}`)
     if (p.bold) st.push('font-weight:700')
     if (p.italic) st.push('font-style:italic')
@@ -40,6 +43,7 @@ const toHtml = node => {
     if (p.rowGap) st.push(`row-gap:${u(p.rowGap)}`)
     if (p.gap) st.push(`gap:${u(p.gap)}`)
     if (p.marginTop) st.push(`margin-top:${p.marginTop * 1.2}em`)
+    if (p.marginBottom) st.push(`margin-bottom:${p.marginBottom * 1.2}em`)
     if (p.paddingX) st.push(`padding-left:${p.paddingX * 0.6}em;padding-right:${p.paddingX * 0.6}em`)
     if (p.paddingY) st.push(`padding-top:${u(p.paddingY)};padding-bottom:${u(p.paddingY)}`)
     if (p.borderStyle || p.borderColor) st.push(`border:1px solid ${p.borderColor ?? 'var(--line)'};border-radius:6px;padding:.4em .6em`)

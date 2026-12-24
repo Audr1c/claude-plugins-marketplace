@@ -171,7 +171,7 @@ test('a promotion does not mix with normal days, and a plan without a 5-hour lim
 
   // 80 $ pour 10 points au tarif normal = 8 $ ; ×2 en ce moment = 16 $, et 71 points restants = 1136 $.
   expect((await ui.find({ type: 'Text', text: /^Opus.*\/%⁷/ }))?.text).toMatch(/\$16\.0\/%⁷/)
-  expect((await ui.find({ type: 'Text', text: /^Opus.*\$1136/ }))?.text).toBeTruthy()
+  expect((await ui.find({ type: 'Text', text: /^Opus.*\$1,136/ }))?.text).toBeTruthy()
   expect((await ui.find({ type: 'Text', text: /^Promotion/ }))?.text).toMatch(/×2/)
   expect(await ui.find({ type: 'Text', text: /5h|5-hour/ })).toBeUndefined()
   await ui.unmount()
