@@ -11,7 +11,7 @@ globalThis.Fragment = 'Fragment'
 const C = { Box: 'Box', Text: 'Text', Button: 'Button', Svg: 'Svg' }
 
 // Theme keys follow the app's mode; any other colour is raw.
-const paint = c => (c === 'text' ? 'var(--fg)' : ['error', 'success'].includes(c) ? `var(--${c})` : c)
+const paint = c => (c === 'text' ? 'var(--fg)' : ['error', 'success', 'warning'].includes(c) ? `var(--${c})` : c)
 
 const toHtml = node => {
   if (node === null || node === undefined || node === false || node === true) return ''

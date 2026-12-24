@@ -15,21 +15,8 @@ export type Lang = 'en' | 'fr'
 /** Compteurs de tokens par type ; `cacheWrite1h` est la part de `cacheWrite` gardée 1 h. */
 export type Tokens = { input: number; cacheWrite: number; cacheWrite1h: number; cacheRead: number; output: number }
 
-/** Dollars par point de semaine, avec l'intervalle à 95 % (`hi` peut être Infinity), et le nombre de jours. */
-export type Rate = { usd: number; lo: number; hi: number; days: number }
-
-export type Family = 'opus' | 'sonnet' | 'fable' | 'haiku'
-
-export type Api = {
-  /** Les 7 derniers jours (UTC), par modèle, du plus cher au moins cher. */
-  week: { total: number; models: { id: string; name: string; family: string; usd: number }[] }
-  /** Par famille de modèle ; null quand les jours ne permettent pas de la mesurer (raison dans `why`). */
-  rates: Record<Family, Rate | null>
-  why: Partial<Record<Family, 'usage' | 'fit'>>
-  /** Jours retenus par l'ajustement, sur les jours utilisables. */
-  kept: number
-  days: number
-}
+/** Coût au prix de l'API des 7 derniers jours (UTC), par famille de modèles (`total` compris). */
+export type Api = { total: number; days: { day: string; usd: Record<string, number> }[] }
 
 /** Une promotion en cours : `mult` fois plus d'usage par point de quota, entre deux dates ISO. */
 export type Promo = { mult: number; start: string; end: string }
@@ -39,17 +26,10 @@ export type Tracker = {
   fetchedAt: string | null
   ratio: number | null
   promo: Promo | null
-  ratioDaily: number[]
-  cacheHit: number | null
-  messages: number | null
-  tokensPerPct: number | null
+  /** `ratio` null : pas de mesure ce jour-là. */
+  ratioDaily: { day: string; ratio: number | null }[]
   tokens: Tokens | null
-  thinking: number | null
-  subShare: number | null
-  /** Les derniers jours actifs (jours UTC), du plus ancien au plus récent. */
-  days: { day: string; tokens: Tokens; points: number | null }[]
   tokenExpiresAt: string | null
-  /** Coût au prix de l'API et valeur d'un point de semaine, par modèle. */
   api: Api
   products: { name: string; pct: number }[]
   hourly: [string, number][]
