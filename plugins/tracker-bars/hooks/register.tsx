@@ -496,6 +496,17 @@ const shareSvg = (width: number, parts: { value: number; color: string }[]): Dra
   return chartSvg(width, 16, body.join(''))
 }
 
+/** Une barre de niveau. En image : selon la police, `█` et `▌` n'ont pas la même hauteur, et une barre en caractères se décale. */
+const levelSvg = (width: number, used: number, color: string): Drawing => {
+  const w = (Math.max(0, Math.min(100, used)) / 100) * width
+
+  return chartSvg(
+    width,
+    12,
+    `<rect width="${width}" height="12" rx="3" fill-opacity=".28"/>${w > 0 ? `<rect width="${n2(Math.max(3, w))}" height="12" rx="3" fill="${color}"/>` : ''}`,
+  )
+}
+
 /** Une case par fenêtre de 5 h de la semaine : pleines, celles qui restent ; la dernière l'est en partie. */
 const pipsSvg = (width: number, left: number, all: number): Drawing => {
   const count = Math.max(1, Math.ceil(all - 0.05))
@@ -1462,14 +1473,28 @@ export const register: Register = on => {
       const used = clamp(now.contextPercent)
       const cells = Math.max(6, Math.min(24, e.props.bodyColumns - 22))
       const { full, empty } = blocks(used, cells)
-      rows.push(
+      const color = used >= HIGH ? BAD : VIOLET
+      const name = (
         <Text wrap="truncate-end">
           <Text color={VIOLET}>■ </Text>
           <Text bold mono>{`${t.context.padEnd(e.props.bodyColumns < 52 ? 8 : 9)}${String(used).padStart(3)}%   `}</Text>
-          <Text color={used >= HIGH ? BAD : VIOLET} mono>{full}</Text>
-          <Text color={TRACK} mono>{empty}</Text>
-        </Text>,
+          {isText ? <Text color={color} mono>{full}</Text> : null}
+          {isText ? <Text color={TRACK} mono>{empty}</Text> : null}
+        </Text>
       )
+
+      if (e.surface === 'terminal') {
+        rows.push(name)
+      } else {
+        const { Svg } = $.ui.resolve(e)
+        const bar = levelSvg(cells * 8, used, color)
+        rows.push(
+          <Box flexDirection="row" alignItems="center">
+            {name}
+            <Svg source={bar.source} width={bar.width} height={bar.height} alt={`${t.context} : ${pct(used)}`} />
+          </Box>,
+        )
+      }
     }
 
     const promo = promoAt(data?.promo ?? null, time)

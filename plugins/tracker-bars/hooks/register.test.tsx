@@ -93,6 +93,8 @@ test('the pane shows what the tracker recorded', async ($, on) => {
   // L'anneau et les graphiques, chacun avec son contenu en texte pour qui ne voit pas l'image.
   const alts = (await ui.findAll({ type: 'Svg' })).map(x => String(x.props.alt))
   expect(alts[0]).toMatch(/Week 29%, 5h 28%/)
+  expect(alts).toContain('Context : 25%')
+  expect(await ui.find({ type: 'Text', text: /[█▌░]/ })).toBeUndefined()
   // 71 points de semaine restants, à 13,25 points la fenêtre.
   expect(alts).toContain('5-hour windows left this week : ≈ 5.4')
   // 5 M de sortie Opus à 20 $ et 2 M de Sonnet à 10 $ ; le jour hors des 7 derniers ne compte pas.
