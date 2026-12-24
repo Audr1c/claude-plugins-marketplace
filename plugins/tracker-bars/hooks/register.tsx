@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Api, Family, Levels, Promo, Rate, Tokens, Tracker, Variant, Window } from '../types'
+import type { Api, Family, Lang, Levels, Promo, Rate, Tokens, Tracker, Variant, Window } from '../types'
 
 // Palette de claude-usage-tracker (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
@@ -74,26 +74,6 @@ const blockRuns = (used: number, mark: number | null, cells: number, fill: strin
 const windowsLeft = (data: Tracker | null, week: Window | null): number | null =>
   data && data.ratio !== null && data.ratio > 0 && week ? (100 - week.percentUsed) / data.ratio : null
 
-/** Heure du reset, en heure locale : « 17:45 » pour la fenêtre de 5 h, « sam. 6 déc. 14:00 » pour la semaine. */
-const resetClock = (resetsAt: string | undefined, withDate: boolean): string => {
-  const t = resetsAt ? Date.parse(resetsAt) : NaN
-
-  if (!Number.isFinite(t)) {
-    return ''
-  }
-
-  const d = new Date(t)
-  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-
-  if (!withDate) {
-    return hm
-  }
-
-  const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(d)
-
-  return `${day} ${hm}`
-}
-
 const HIGH = 85 // % consommé à partir duquel une barre passe au rouge
 const ALERTS = [75, 90] // seuils qui déclenchent un toast
 const TICK_MS = 60_000
@@ -101,13 +81,280 @@ const FIVE_HOURS = 5 * 3600_000
 const SEVEN_DAYS = 7 * 24 * 3600_000
 
 const PANE = 'tracker-bars'
-const PANE_TITLE = 'Usage Claude'
 const VARIANTS: Variant[] = ['mini', 'rythme', 'detail', 'off']
-const NAMES: Record<Variant, string> = { mini: 'Mini', rythme: 'Rythme', detail: 'Détail', off: 'Masquée' }
+// `rythme` reste le nom interne de la version Pace, gardé dans le store depuis la 0.1.0.
+const ALIASES: Record<string, Variant> = { pace: 'rythme', hidden: 'off' }
+/** Source d'un relevé lu sur le serveur local ; traduite à l'affichage. */
+const LOCAL_SERVER = 'local-server'
 
 const levels = atom({ plugin: 'tracker-bars', key: 'levels' } as const, null)
 const variant = atom({ plugin: 'tracker-bars', key: 'variant' } as const, 'rythme')
 const tracker = atom({ plugin: 'tracker-bars', key: 'tracker' } as const, null)
+const lang = atom({ plugin: 'tracker-bars', key: 'lang' } as const, 'en')
+
+// ---------- langue ----------
+// Anglais par défaut ; `/bars lang fr` ou le panneau passe en français (gardé dans le store).
+// Tout texte affiché vit ici : un texte ajouté dans EN manque à la compilation tant qu'il n'est pas dans FR.
+
+const LANGS: Lang[] = ['en', 'fr']
+const LANG_NAMES: Record<Lang, string> = { en: 'English', fr: 'Français' }
+
+const EN = {
+  paneTitle: 'Claude usage',
+  names: { mini: 'Mini', rythme: 'Pace', detail: 'Detail', off: 'Hidden' } as Record<Variant, string>,
+  // Bande
+  fiveHour: '5h',
+  week: 'Week',
+  weekMini: 'Wk',
+  context: 'Context',
+  margin: 'slack',
+  fullIn: (d: string) => `full in ~${d}`,
+  left: 'left',
+  noTracker: 'Tracker: no reading found (/bars tracker to set its folder).',
+  apiWeek: (m: string) => `${m} API over 7d`,
+  cacheSaving: (p: string) => `cache −${p}`,
+  readAgo: (d: string) => `read ${d} ago`,
+  trackerLine: (e: string) => `Tracker: ${e}`,
+  // Alertes
+  toast: (label: string, n: number, unit: string) => `${label}: ${n}${unit} used`,
+  toastFive: '5-hour window',
+  toastWeek: 'Week',
+  // Commande
+  commandDescription: 'Usage bars: pick a version (mini, pace, detail, off), open the panel, set the language or the tracker folder',
+  commandHint: 'mini | pace | detail | off | panel | lang [en|fr] | tracker [path]',
+  localServer: 'local server',
+  readFrom: (s: string) => `reading from ${s}`,
+  noReading: 'no reading found',
+  trackerDir: (dir: string, where: string) => `Tracker: folder ${dir} · ${where}. /bars tracker auto goes back to automatic search.`,
+  trackerAuto: (url: string, where: string) => `Tracker: automatic search (local server ${url}) · ${where}. /bars tracker <path> sets its folder.`,
+  paneOpened: 'Usage panel opened.',
+  hidden: 'Bars hidden. /bars (or the panel, /bars panel) brings them back.',
+  shown: (name: string) => `Bars: ${name} version. Others: /bars mini | pace | detail | off | panel.`,
+  langSet: 'Language: English. /bars lang fr passe en français.',
+  langUnknown: (l: string) => `Unknown language: ${l}. Available: /bars lang en | fr.`,
+  // Panneau
+  quota: 'Quota',
+  resetIn: (d: string) => `resets in ${d}`,
+  resetUnknown: 'reset unknown',
+  overPace: (v: string) => `${v} over pace`,
+  underPace: (v: string) => `${v} of slack`,
+  noTrackerPane: 'No reading found. Start the tracker server (python app/run.py start), or set its folder: /bars tracker <path>.',
+  budget: 'Remaining budget',
+  windowsLeft: 'full 5-hour windows before the weekly reset',
+  oneWindow: (v: string) => `one full window ≈ ${v}`,
+  ratioPerDay: 'ratio per day',
+  breakdown: 'Weekly breakdown',
+  tokenCost: 'Token cost this week (Claude Code)',
+  tokenCostNote: 'share of cost · price per token · number of tokens',
+  input: 'Input',
+  cacheWrite: 'Cache write',
+  cacheRead: 'Cache read',
+  output: 'Output',
+  saving: (p: string) => `Caching saves ${p} of the cost`,
+  cacheHit: (p: string) => `cache hit rate ${p}`,
+  thinking: (p: string) => `thinking ${p} of output`,
+  subagents: (p: string) => `subagents ${p}`,
+  messages: (n: number) => `${n} messages`,
+  tokensPerPoint: (n: string) => `${n} tok per %⁷`,
+  costPerDay: (n: number) => `Cost per day (last ${n} active days)`,
+  today: 'Today',
+  inputEquivalent: (day: string, n: string) => `${day}: ${n} input-token equivalent`,
+  perHour: '5-hour window used per hour (24h)',
+  peak: (v: string) => `Peak: ${v} in one hour`,
+  apiCost: 'Cost at API prices (Claude Code)',
+  last7: 'Last 7 days: ',
+  why: { usage: "not measurable: never a quarter of a day's cost", fit: 'not measurable: the days contradict each other' },
+  promo: (mult: string, end: string) => `Promotion ×${mult} until ${end}: one %⁷ is worth ${mult} times its usual value`,
+  pointValue: 'Value of 1 %⁷ (├─●─┤ = 95% interval)',
+  dayUnit: 'd',
+  remaining: (five: boolean) => `Remaining at API prices · ${five ? '5-hour window · ' : ''}week`,
+  fitted: (kept: number, days: number) => `fitted on ${kept} of ${days} days`,
+  priceNote: "API list prices; the quota's real weighting is not published",
+  readingAge: (d: string) => `Tracker reading from ${d} ago`,
+  readingUndated: 'Undated tracker reading',
+  tokenExpired: 'Tracker token expired: run `claude` once in a terminal.',
+  tokenExpires: (d: string) => `Tracker token: expires in ${d}.`,
+  trackerError: 'Tracker error: ',
+  band: 'Band:',
+  language: 'Language:',
+  reload: 'Reload tracker ↻',
+}
+
+const FR: typeof EN = {
+  paneTitle: 'Usage Claude',
+  names: { mini: 'Mini', rythme: 'Rythme', detail: 'Détail', off: 'Masquée' },
+  fiveHour: '5 h',
+  week: 'Semaine',
+  weekMini: 'Sem',
+  context: 'Contexte',
+  margin: 'marge',
+  fullIn: d => `plein dans ~${d}`,
+  left: 'reste',
+  noTracker: "Tracker : aucun relevé trouvé (/bars tracker pour l'indiquer).",
+  apiWeek: m => `${m} API sur 7 j`,
+  cacheSaving: p => `cache −${p}`,
+  readAgo: d => `relevé il y a ${d}`,
+  trackerLine: e => `Tracker : ${e}`,
+  toast: (label, n, unit) => `${label} : ${n} ${unit} utilisés`,
+  toastFive: 'Fenêtre 5 h',
+  toastWeek: 'Semaine',
+  commandDescription: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, changer la langue ou indiquer le dossier du tracker",
+  commandHint: 'mini | rythme | detail | off | panneau | lang [en|fr] | tracker [chemin]',
+  localServer: 'serveur local',
+  readFrom: s => `relevé lu depuis ${s}`,
+  noReading: 'aucun relevé trouvé',
+  trackerDir: (dir, where) => `Tracker : dossier ${dir} · ${where}. /bars tracker auto revient à la recherche automatique.`,
+  trackerAuto: (url, where) => `Tracker : recherche automatique (serveur local ${url}) · ${where}. /bars tracker <chemin> indique son dossier.`,
+  paneOpened: "Panneau d'usage ouvert.",
+  hidden: 'Barres masquées. /bars (ou le panneau, /bars panneau) les ramène.',
+  shown: name => `Barres : version ${name}. Autres : /bars mini | rythme | detail | off | panneau.`,
+  langSet: 'Langue : français. /bars lang en switches to English.',
+  langUnknown: l => `Langue inconnue : ${l}. Disponibles : /bars lang en | fr.`,
+  quota: 'Quota',
+  resetIn: d => `reset dans ${d}`,
+  resetUnknown: 'reset inconnu',
+  overPace: v => `${v} au-dessus du rythme`,
+  underPace: v => `${v} de marge`,
+  noTrackerPane: 'Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : /bars tracker <chemin>.',
+  budget: 'Budget restant',
+  windowsLeft: 'fenêtres de 5 h pleines avant le reset de la semaine',
+  oneWindow: v => `une fenêtre pleine ≈ ${v}`,
+  ratioPerDay: 'ratio par jour',
+  breakdown: 'Répartition de la semaine',
+  tokenCost: 'Coût des tokens de la semaine (Claude Code)',
+  tokenCostNote: "part du coût · prix d'un token · nombre de tokens",
+  input: 'Entrée',
+  cacheWrite: 'Écr. cache',
+  cacheRead: 'Lect. cache',
+  output: 'Sortie',
+  saving: p => `Le cache économise ${p} du coût`,
+  cacheHit: p => `taux de cache ${p}`,
+  thinking: p => `réflexion ${p} de la sortie`,
+  subagents: p => `sous-agents ${p}`,
+  messages: n => `${n} messages`,
+  tokensPerPoint: n => `${n} tok par %⁷`,
+  costPerDay: n => `Coût par jour (${n} derniers jours actifs)`,
+  today: "Aujourd'hui",
+  inputEquivalent: (day, n) => `${day} : ${n} en équivalent tokens d'entrée`,
+  perHour: 'Fenêtre 5 h utilisée par heure (24 h)',
+  peak: v => `Pic : ${v} en une heure`,
+  apiCost: "Coût au prix de l'API (Claude Code)",
+  last7: '7 derniers jours : ',
+  why: { usage: "pas mesurable : jamais un quart du coût d'une journée", fit: 'pas mesurable : les jours se contredisent' },
+  promo: (mult, end) => `Promotion ×${mult} jusqu'au ${end} : un %⁷ vaut ${mult} fois plus que d'habitude`,
+  pointValue: 'Valeur de 1 %⁷ (├─●─┤ = intervalle à 95 %)',
+  dayUnit: 'j',
+  remaining: five => `Reste au prix de l'API · ${five ? 'fenêtre 5 h · ' : ''}semaine`,
+  fitted: (kept, days) => `ajustement sur ${kept} jours sur ${days}`,
+  priceNote: 'prix catalogue de l’API ; la pondération réelle du quota n’est pas publiée',
+  readingAge: d => `Relevé du tracker il y a ${d}`,
+  readingUndated: 'Relevé du tracker sans date',
+  tokenExpired: 'Jeton du tracker expiré : lance `claude` une fois dans un terminal.',
+  tokenExpires: d => `Jeton du tracker : expire dans ${d}.`,
+  trackerError: 'Erreur du tracker : ',
+  band: 'Bande :',
+  language: 'Langue :',
+  reload: 'Relire le tracker ↻',
+}
+
+/** Les textes d'une langue, et ses formats de nombres, de montants, de durées et de dates. */
+const locale = (lang: Lang) => {
+  const isFr = lang === 'fr'
+  const t = isFr ? FR : EN
+
+  const decimal = (n: number, digits = 1): string => (isFr ? n.toFixed(digits).replace('.', ',') : n.toFixed(digits))
+
+  /** Une valeur et son unité : « 28 % » en français, « 28% » en anglais. */
+  const pct = (n: number | string, unit = '%'): string => (isFr ? `${n} ${unit}` : `${n}${unit}`)
+
+  /** Un montant en dollars : 2,90 $ · 57,9 $ · 168 $ en français, $2.90 · $57.9 · $168 en anglais. */
+  const money = (v: number): string => {
+    if (!Number.isFinite(v)) {
+      return '∞'
+    }
+
+    const n = decimal(v, v >= 100 ? 0 : v >= 10 ? 1 : 2)
+
+    return isFr ? `${n} $` : `$${n}`
+  }
+
+  const count = (n: number): string => {
+    if (n >= 1e6) {
+      return pct(decimal(n / 1e6, n >= 1e8 ? 0 : 1), 'M')
+    }
+
+    return n >= 1e4 ? pct(Math.round(n / 1e3), 'k') : String(Math.round(n))
+  }
+
+  /** « 5 j 2 h », « 1 h 25 », « 45 min » en français ; « 5d 2h », « 1h 25m », « 45m » en anglais. */
+  const duration = (ms: number): string => {
+    const minutes = Math.max(0, Math.round(ms / 60000))
+    const days = Math.floor(minutes / 1440)
+    const hours = Math.floor((minutes % 1440) / 60)
+    const rest = String(minutes % 60).padStart(2, '0')
+
+    if (days > 0) {
+      return isFr ? `${days} j ${hours} h` : `${days}d ${hours}h`
+    }
+
+    if (hours > 0) {
+      return isFr ? `${hours} h ${rest}` : `${hours}h ${rest}m`
+    }
+
+    return isFr ? `${minutes} min` : `${minutes}m`
+  }
+
+  /** La même durée, sans espace, pour la bande : « 1h25 », « 5j2h », « 45min ». */
+  const shortDuration = (ms: number): string => duration(ms).replace(/ /g, '')
+
+  /** Heure du reset pour la bande : « 17h30 » ou « sam 19h00 » en français, « 17:30 » ou « Sat 19:00 » en anglais. */
+  const shortClock = (resetsAt: string, withDay: boolean): string => {
+    const d = new Date(Date.parse(resetsAt))
+    const hm = `${String(d.getHours()).padStart(2, '0')}${isFr ? 'h' : ':'}${String(d.getMinutes()).padStart(2, '0')}`
+    const days = isFr ? ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+    return withDay ? `${days[d.getDay()]} ${hm}` : hm
+  }
+
+  /** Heure du reset, en heure locale : « 17:45 » pour la fenêtre de 5 h, avec la date pour la semaine. */
+  const resetClock = (resetsAt: string | undefined, withDate: boolean): string => {
+    const at = resetsAt ? Date.parse(resetsAt) : NaN
+
+    if (!Number.isFinite(at)) {
+      return ''
+    }
+
+    const d = new Date(at)
+    const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+
+    if (!withDate) {
+      return hm
+    }
+
+    const day = new Intl.DateTimeFormat(isFr ? 'fr-FR' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(d)
+
+    return `${day} ${hm}`
+  }
+
+  const until = (resetsAt: string | undefined, now: number): string => {
+    const ms = resetsAt ? Date.parse(resetsAt) - now : NaN
+
+    return Number.isFinite(ms) && ms > 0 ? duration(ms) : ''
+  }
+
+  const times = (n: number, cost: number): string => {
+    const v = n > 0 ? cost / n : 0
+
+    return `×${Number.isInteger(v) ? v : decimal(v, v < 1 ? 1 : 2)}`
+  }
+
+  /** D'où vient le relevé, à afficher. */
+  const sourceName = (source: string): string => (source === LOCAL_SERVER ? t.localServer : source)
+
+  return { t, decimal, pct, money, count, duration, shortDuration, shortClock, resetClock, until, times, sourceName }
+}
+
+const LOCALES = { en: locale('en'), fr: locale('fr') }
 
 // ---------- chiffres ----------
 
@@ -131,45 +378,6 @@ const pace = (w: Window, span: number, now: number): number | null => {
 
   return Number.isFinite(left) && left > 0 && left <= span ? clamp((1 - left / span) * 100) : null
 }
-
-const duration = (ms: number): string => {
-  const minutes = Math.max(0, Math.round(ms / 60000))
-  const days = Math.floor(minutes / 1440)
-  const hours = Math.floor((minutes % 1440) / 60)
-
-  if (days > 0) {
-    return `${days} j ${hours} h`
-  }
-
-  return hours > 0 ? `${hours} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`
-}
-
-/** La même durée, sans espace, pour la bande : « 1h25 », « 5j2h », « 45min ». */
-const shortDuration = (ms: number): string => duration(ms).replace(/ /g, '')
-
-/** Heure du reset pour la bande : « 17h30 », ou « sam 19h00 » pour la semaine. */
-const shortClock = (resetsAt: string, withDay: boolean): string => {
-  const d = new Date(Date.parse(resetsAt))
-  const hm = `${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`
-
-  return withDay ? `${['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'][d.getDay()]} ${hm}` : hm
-}
-
-const until = (resetsAt: string | undefined, now: number): string => {
-  const ms = resetsAt ? Date.parse(resetsAt) - now : NaN
-
-  return Number.isFinite(ms) && ms > 0 ? duration(ms) : ''
-}
-
-const count = (n: number): string => {
-  if (n >= 1e6) {
-    return `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace('.', ',')} M`
-  }
-
-  return n >= 1e4 ? `${Math.round(n / 1e3)} k` : String(Math.round(n))
-}
-
-const decimal = (n: number, digits = 1) => n.toFixed(digits).replace('.', ',')
 
 /**
  * Temps avant d'atteindre 100 % si le rythme reste le même, ou null si le reset arrive avant.
@@ -207,10 +415,6 @@ const costs = (t: Tokens) => {
   return { ...parts, total, saving: uncached > 0 ? 100 * (1 - total / uncached) : null }
 }
 
-/** Un montant en dollars, à la française : 2,90 $, 57,9 $, 168 $. */
-const money = (v: number): string =>
-  Number.isFinite(v) ? `${decimal(v, v >= 100 ? 0 : v >= 10 ? 1 : 2)} $` : '∞'
-
 /**
  * Une barre d'erreur en texte, sur `span` cases de 0 à `top` : ├ borne basse, ● estimation, ┤ borne haute ;
  * un haut non borné finit en ┄ jusqu'au bord.
@@ -231,12 +435,6 @@ const whisker = (r: Rate, top: number, span: number): string => {
   cells[mid] = '●'
 
   return cells.join('')
-}
-
-const times = (n: number, cost: number): string => {
-  const v = n > 0 ? cost / n : 0
-
-  return `×${Number.isInteger(v) ? v : decimal(v, v < 1 ? 1 : 2)}`
 }
 
 const SPARKS = '▁▂▃▄▅▆▇█'
@@ -602,7 +800,7 @@ const findLatest = async ($: EngineInterface): Promise<{ text: string; source: s
     const res = await $.http.fetch(TRACKER_URL)
 
     if (res.ok) {
-      return { text: res.text, source: 'serveur local' }
+      return { text: res.text, source: LOCAL_SERVER }
     }
   } catch {
     // Serveur arrêté : chemin suivant.
@@ -655,6 +853,37 @@ const setVariant = async ($: EngineInterface, to: Variant): Promise<void> => {
   }
 }
 
+const isLang = (v: unknown): v is Lang => (LANGS as unknown[]).includes(v)
+
+/** Déclare /bars dans la langue du moment ; un nouvel appel remplace le précédent. */
+const registerCommand = async ($: EngineInterface, to: Lang): Promise<void> => {
+  const { t } = LOCALES[to]
+  await $.command.register({ name: 'bars', description: t.commandDescription, argumentHint: t.commandHint })
+}
+
+const setLang = async ($: EngineInterface, to: Lang): Promise<void> => {
+  await update($, lang, () => to)
+
+  try {
+    await $.store.set('lang', to)
+  } catch {
+    // Le choix vaut au moins pour cette session.
+  }
+
+  try {
+    await registerCommand($, to)
+
+    // Un panneau déjà ouvert garde son titre : le rouvrir le renomme.
+    if ((await $.ui.panes()).some(p => p.id === PANE)) {
+      await $.ui.open({ id: PANE, title: LOCALES[to].t.paneTitle })
+    }
+  } catch {
+    // Le titre et l'aide de la commande suivront à la prochaine session.
+  }
+
+  $.ui.invalidate('ui.render')
+}
+
 // Le bouton de la bande et /bars sans argument tournent entre les versions visibles ;
 // « Masquée » se choisit dans le panneau (ou avec /bars off).
 const CYCLE: Variant[] = ['mini', 'rythme', 'detail']
@@ -674,6 +903,16 @@ export const register: Register = on => {
     }
 
     try {
+      const kept = await $.store.get('lang')
+
+      if (isLang(kept)) {
+        await update($, lang, () => kept)
+      }
+    } catch {
+      // Pas de langue gardée : anglais.
+    }
+
+    try {
       const usage = await $.session.usage()
       await update($, levels, () => toLevels(usage.context, usage.rateLimits))
     } catch {
@@ -681,11 +920,7 @@ export const register: Register = on => {
     }
 
     await loadTracker($)
-    await $.command.register({
-      name: 'bars',
-      description: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, ou indiquer le dossier du tracker",
-      argumentHint: 'mini | rythme | detail | off | panneau | tracker [chemin]',
-    })
+    await registerCommand($, await read($, lang))
 
     // Le compte à rebours et le relevé du tracker avancent même sans activité.
     $.clock.every(TICK_MS, async () => {
@@ -701,16 +936,18 @@ export const register: Register = on => {
     const after = toLevels(e.context, e.rateLimits)
     await update($, levels, () => after)
 
+    const { t } = LOCALES[await read($, lang)]
+
     const crossed = (label: string, unit: string, was: Window | null | undefined, is: Window | null) => {
       const hit = ALERTS.filter(a => is && is.percentUsed >= a && was && was.percentUsed < a).pop()
 
       if (hit !== undefined) {
-        $.ui.toast(`${label} : ${hit} ${unit} utilisés`)
+        $.ui.toast(t.toast(label, hit, unit))
       }
     }
 
-    crossed('Fenêtre 5 h', '%⁵', before?.fiveHour, after.fiveHour)
-    crossed('Semaine', '%⁷', before?.sevenDay, after.sevenDay)
+    crossed(t.toastFive, '%⁵', before?.fiveHour, after.fiveHour)
+    crossed(t.toastWeek, '%⁷', before?.sevenDay, after.sevenDay)
 
     return next(e)
   })
@@ -718,6 +955,26 @@ export const register: Register = on => {
   on('command.run', { command: 'bars' }, async ($, e) => {
     const raw = e.args.trim()
     const arg = raw.toLowerCase().replace('é', 'e')
+    const { t, sourceName } = LOCALES[await read($, lang)]
+
+    // /bars lang [en | fr] : la langue de la bande, du panneau et des messages.
+    const asked = /^(?:lang|language|langue)(?:\s+(\S+))?$/.exec(arg)
+
+    if (asked) {
+      const to = asked[1]
+
+      if (to === undefined) {
+        return { text: t.langSet }
+      }
+
+      if (!isLang(to)) {
+        return { text: t.langUnknown(to) }
+      }
+
+      await setLang($, to)
+
+      return { text: LOCALES[to].t.langSet }
+    }
 
     // /bars tracker [chemin | auto] : où lire le relevé de claude-usage-tracker.
     if (arg === 'tracker' || arg.startsWith('tracker ')) {
@@ -731,30 +988,24 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
       const dir = await trackerDir($)
       const data = await read($, tracker)
-      const where = data ? `relevé lu depuis ${data.source}` : 'aucun relevé trouvé'
+      const where = data ? t.readFrom(sourceName(data.source)) : t.noReading
 
       return {
-        text: dir
-          ? `Tracker : dossier ${dir} · ${where}. /bars tracker auto revient à la recherche automatique.`
-          : `Tracker : recherche automatique (serveur local ${TRACKER_URL}) · ${where}. /bars tracker <chemin> indique son dossier.`,
+        text: dir ? t.trackerDir(dir, where) : t.trackerAuto(TRACKER_URL, where),
       }
     }
 
-    if (arg === 'panneau' || arg === 'pane') {
-      await $.ui.open({ id: PANE, title: PANE_TITLE })
+    if (['panel', 'pane', 'panneau'].includes(arg)) {
+      await $.ui.open({ id: PANE, title: t.paneTitle })
 
-      return { text: "Panneau d'usage ouvert." }
+      return { text: t.paneOpened }
     }
 
-    const to = (VARIANTS as string[]).includes(arg) ? (arg as Variant) : following(await read($, variant))
+    const named = ALIASES[arg] ?? arg
+    const to = (VARIANTS as string[]).includes(named) ? (named as Variant) : following(await read($, variant))
     await setVariant($, to)
 
-    return {
-      text:
-        to === 'off'
-          ? 'Barres masquées. /bars (ou le panneau, /bars panneau) les ramène.'
-          : `Barres : version ${NAMES[to]}. Autres : /bars mini | rythme | detail | off | panneau.`,
-    }
+    return { text: to === 'off' ? t.hidden : t.shown(t.names[to]) }
   })
 
   // ---------- la bande au-dessus du prompt ----------
@@ -777,6 +1028,7 @@ export const register: Register = on => {
     const data = await read($, tracker)
     const time = await $.clock.now()
     const { Box, Button, Text } = $.ui.resolve(e)
+    const { t, decimal, pct, money, duration, shortDuration, shortClock } = LOCALES[await read($, lang)]
     const isMini = which === 'mini'
     const cells = isMini ? 10 : 16
 
@@ -835,13 +1087,13 @@ export const register: Register = on => {
       if (!isMini && mark !== null) {
         parts.push(
           <Text color={over ? BAD : SAGE} mono>
-            {`  ${`${over ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${unit} marge`}
+            {`  ${`${over ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${unit} ${t.margin}`}
           </Text>,
         )
       }
 
       if (which === 'detail' && eta !== null) {
-        parts.push(<Text color={BAD} mono>{`  plein dans ~${shortDuration(eta)}`}</Text>)
+        parts.push(<Text color={BAD} mono>{`  ${t.fullIn(shortDuration(eta))}`}</Text>)
       }
 
       return <Text wrap="truncate-end">{parts}</Text>
@@ -872,7 +1124,7 @@ export const register: Register = on => {
       const w = now.fiveHour
       bars.push(
         bar(
-          '5 h',
+          t.fiveHour,
           BLUE,
           '%⁵',
           clamp(w.percentUsed),
@@ -887,7 +1139,7 @@ export const register: Register = on => {
       const w = now.sevenDay
       bars.push(
         bar(
-          isMini ? 'Sem' : 'Semaine',
+          isMini ? t.weekMini : t.week,
           CLAY,
           '%⁷',
           clamp(w.percentUsed),
@@ -908,7 +1160,7 @@ export const register: Register = on => {
     )
 
     if (now.contextPercent !== null) {
-      const ctx = bar(isMini ? 'Ctx' : 'Contexte', VIOLET, '%', clamp(now.contextPercent), null, '')
+      const ctx = bar(isMini ? 'Ctx' : t.context, VIOLET, '%', clamp(now.contextPercent), null, '')
 
       bars.push(
         isMini || windows === null ? (
@@ -916,7 +1168,7 @@ export const register: Register = on => {
         ) : (
           <Text wrap="truncate-end">
             {ctx}
-            <Text dimColor mono>{'  reste '}</Text>
+            <Text dimColor mono>{`  ${t.left} `}</Text>
             {windows}
           </Text>
         ),
@@ -931,16 +1183,16 @@ export const register: Register = on => {
 
     if (which === 'detail') {
       if (data === null) {
-        extras.push(<Text dimColor>Tracker : aucun relevé trouvé (/bars tracker pour l'indiquer).</Text>)
+        extras.push(<Text dimColor>{t.noTracker}</Text>)
       } else {
         const top = data.products[0]
         const age = data.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
         const cost = data.tokens ? costs(data.tokens) : null
         const parts = [
-          data.api.week.total > 0 ? `${money(data.api.week.total)} API sur 7 j` : '',
-          cost && cost.saving !== null ? `cache −${Math.round(cost.saving)} %` : '',
-          top ? `${top.name} ${Math.round(top.pct)} %` : '',
-          Number.isFinite(age) ? `relevé il y a ${duration(age)}` : '',
+          data.api.week.total > 0 ? t.apiWeek(money(data.api.week.total)) : '',
+          cost && cost.saving !== null ? t.cacheSaving(pct(Math.round(cost.saving))) : '',
+          top ? `${top.name} ${pct(Math.round(top.pct))}` : '',
+          Number.isFinite(age) ? t.readAgo(duration(age)) : '',
         ].filter(p => p !== '')
 
         extras.push(
@@ -950,7 +1202,7 @@ export const register: Register = on => {
         )
 
         if (data.error) {
-          extras.push(<Text color={BAD}>Tracker : {data.error}</Text>)
+          extras.push(<Text color={BAD}>{t.trackerLine(data.error)}</Text>)
         }
       }
     }
@@ -980,6 +1232,7 @@ export const register: Register = on => {
     }
 
     const { Box, Button, Text } = $.ui.resolve(e)
+    const { t } = LOCALES[await read($, lang)]
     const quotaColor = (used: number, color: string) => (used >= HIGH ? BAD : color)
     const items = []
 
@@ -1002,7 +1255,7 @@ export const register: Register = on => {
           key="footer-pane"
           plain
           onPress={async () => {
-            await $.ui.open({ id: PANE, title: PANE_TITLE })
+            await $.ui.open({ id: PANE, title: t.paneTitle })
           }}
         >
           ▤
@@ -1026,6 +1279,8 @@ export const register: Register = on => {
 
     const time = await $.clock.now()
     const { Box, Button, Text } = $.ui.resolve(e)
+    const currentLang = await read($, lang)
+    const { t, decimal, pct, money, count, duration, resetClock, until, times, sourceName } = LOCALES[currentLang]
     const wide = Math.max(10, Math.min(30, e.props.bodyColumns - 20))
     const narrow = Math.max(8, Math.min(22, e.props.bodyColumns - 34))
 
@@ -1070,48 +1325,48 @@ export const register: Register = on => {
       const at = resetClock(w.resetsAt, withDate)
       const mark = pace(w, span, time)
       const eta = fullIn(w, span, time)
-      rows.push(level(label, color, w.percentUsed, `${used} ${unit}`, wide, true, mark))
+      rows.push(level(label, color, w.percentUsed, pct(used, unit), wide, true, mark))
       rows.push(
         <Text wrap="wrap">
-          <Text dimColor>{left ? `reset dans ${left}${at ? ` · ${at}` : ''}` : 'reset inconnu'}</Text>
+          <Text dimColor>{left ? `${t.resetIn(left)}${at ? ` · ${at}` : ''}` : t.resetUnknown}</Text>
           {mark === null ? null : (
             <Text color={used > mark ? BAD : SAGE}>
               {' · '}
-              {used > mark ? `${used - mark} ${unit} au-dessus du rythme` : `${mark - used} ${unit} de marge`}
+              {used > mark ? t.overPace(pct(used - mark, unit)) : t.underPace(pct(mark - used, unit))}
             </Text>
           )}
-          {eta === null ? null : <Text color={BAD}> · plein dans ~{duration(eta)}</Text>}
+          {eta === null ? null : <Text color={BAD}>{` · ${t.fullIn(duration(eta))}`}</Text>}
         </Text>,
       )
     }
 
-    const rows = [<Text bold>Quota</Text>]
+    const rows = [<Text bold>{t.quota}</Text>]
 
     if (now.fiveHour) {
-      quota('5 h', BLUE, now.fiveHour, FIVE_HOURS, '%⁵', false)
+      quota(t.fiveHour, BLUE, now.fiveHour, FIVE_HOURS, '%⁵', false)
     }
 
     if (now.sevenDay) {
-      quota('Semaine', CLAY, now.sevenDay, SEVEN_DAYS, '%⁷', true)
+      quota(t.week, CLAY, now.sevenDay, SEVEN_DAYS, '%⁷', true)
     }
 
     if (now.contextPercent !== null) {
-      rows.push(level('Contexte', VIOLET, now.contextPercent, `${clamp(now.contextPercent)} %`, wide, true))
+      rows.push(level(t.context, VIOLET, now.contextPercent, pct(clamp(now.contextPercent)), wide, true))
     }
 
     if (data === null) {
       rows.push(title('claude-usage-tracker'))
-      rows.push(<Text dimColor>Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : {'/bars tracker <chemin>'}.</Text>)
+      rows.push(<Text dimColor>{t.noTrackerPane}</Text>)
     } else {
       if (data.ratio !== null && data.ratio > 0 && now.sevenDay) {
         const windows = (100 - now.sevenDay.percentUsed) / data.ratio
-        rows.push(title('Budget restant'))
+        rows.push(title(t.budget))
         rows.push(
           <Text wrap="wrap">
-            ≈ <Text bold>{decimal(windows)}</Text> fenêtres de 5 h pleines avant le reset de la semaine
+            ≈ <Text bold>{decimal(windows)}</Text> {t.windowsLeft}
           </Text>,
         )
-        rows.push(dim([`une fenêtre pleine ≈ ${decimal(data.ratio, 2)} %⁷`]))
+        rows.push(dim([t.oneWindow(pct(decimal(data.ratio, 2), '%⁷'))]))
 
         if (data.ratioDaily.length > 1) {
           rows.push(
@@ -1119,45 +1374,45 @@ export const register: Register = on => {
               <Text color={CLAY} mono>
                 {spark(data.ratioDaily)}
               </Text>
-              <Text dimColor> ratio par jour</Text>
+              <Text dimColor> {t.ratioPerDay}</Text>
             </Text>,
           )
         }
       }
 
       if (data.products.length > 0) {
-        rows.push(title('Répartition de la semaine'))
+        rows.push(title(t.breakdown))
 
         for (const p of data.products) {
-          rows.push(level(p.name.slice(0, 11), CLAY, p.pct, `${Math.round(p.pct)} %`))
+          rows.push(level(p.name.slice(0, 11), CLAY, p.pct, pct(Math.round(p.pct))))
         }
       }
 
       if (data.tokens) {
-        const t = data.tokens
-        const c = costs(t)
+        const tok = data.tokens
+        const c = costs(tok)
         const share = (n: number) => (c.total > 0 ? (n / c.total) * 100 : 0)
         const line = (label: string, color: string, n: number, cost: number) =>
-          level(label, color, share(cost), `${Math.round(share(cost))} % · ${times(n, cost)} · ${count(n)}`, narrow)
+          level(label, color, share(cost), `${pct(Math.round(share(cost)))} · ${times(n, cost)} · ${count(n)}`, narrow)
 
-        rows.push(title('Coût des tokens de la semaine (Claude Code)'))
-        rows.push(<Text dimColor>part du coût · prix d'un token · nombre de tokens</Text>)
-        rows.push(line('Entrée', BLUE, t.input, c.input))
-        rows.push(line('Écr. cache', VIOLET, t.cacheWrite, c.write))
-        rows.push(line('Lect. cache', SAGE, t.cacheRead, c.read))
-        rows.push(line('Sortie', CLAY, t.output, c.output))
+        rows.push(title(t.tokenCost))
+        rows.push(<Text dimColor>{t.tokenCostNote}</Text>)
+        rows.push(line(t.input, BLUE, tok.input, c.input))
+        rows.push(line(t.cacheWrite, VIOLET, tok.cacheWrite, c.write))
+        rows.push(line(t.cacheRead, SAGE, tok.cacheRead, c.read))
+        rows.push(line(t.output, CLAY, tok.output, c.output))
         rows.push(
           dim([
-            c.saving === null ? '' : `Le cache économise ${Math.round(c.saving)} % du coût`,
-            data.cacheHit === null ? '' : `taux de cache ${decimal(data.cacheHit)} %`,
-            data.thinking !== null && t.output > 0 ? `réflexion ${Math.round((data.thinking / t.output) * 100)} % de la sortie` : '',
-            data.subShare === null ? '' : `sous-agents ${Math.round(data.subShare)} %`,
+            c.saving === null ? '' : t.saving(pct(Math.round(c.saving))),
+            data.cacheHit === null ? '' : t.cacheHit(pct(decimal(data.cacheHit))),
+            data.thinking !== null && tok.output > 0 ? t.thinking(pct(Math.round((data.thinking / tok.output) * 100))) : '',
+            data.subShare === null ? '' : t.subagents(pct(Math.round(data.subShare))),
           ]),
         )
         rows.push(
           dim([
-            data.messages === null ? '' : `${data.messages} messages`,
-            data.tokensPerPct === null ? '' : `${count(data.tokensPerPct)} tok par %⁷`,
+            data.messages === null ? '' : t.messages(data.messages),
+            data.tokensPerPct === null ? '' : t.tokensPerPoint(count(data.tokensPerPct)),
           ]),
         )
       }
@@ -1166,7 +1421,7 @@ export const register: Register = on => {
         const perDay = data.days.map(d => costs(d.tokens).total)
         const last = data.days[data.days.length - 1]
         const isToday = last?.day === new Date(time).toISOString().slice(0, 10)
-        rows.push(title(`Coût par jour (${data.days.length} derniers jours actifs)`))
+        rows.push(title(t.costPerDay(data.days.length)))
         rows.push(
           <Text color={CLAY} mono>
             {spark(perDay)}
@@ -1176,8 +1431,8 @@ export const register: Register = on => {
         if (last) {
           rows.push(
             dim([
-              `${isToday ? "Aujourd'hui" : last.day} : ${count(perDay[perDay.length - 1] ?? 0)} en équivalent tokens d'entrée`,
-              last.points === null ? '' : `${decimal(last.points, 0)} %⁷`,
+              t.inputEquivalent(isToday ? t.today : last.day, count(perDay[perDay.length - 1] ?? 0)),
+              last.points === null ? '' : pct(decimal(last.points, 0), '%⁷'),
             ]),
           )
         }
@@ -1186,24 +1441,24 @@ export const register: Register = on => {
       const day = lastDay(data.hourly, time)
 
       if (day.some(v => v > 0)) {
-        rows.push(title('Fenêtre 5 h utilisée par heure (24 h)'))
+        rows.push(title(t.perHour))
         rows.push(
           <Text color={BLUE} mono>
             {spark(day)}
           </Text>,
         )
-        rows.push(<Text dimColor>Pic : {Math.round(Math.max(...day))} %⁵ en une heure</Text>)
+        rows.push(<Text dimColor>{t.peak(pct(Math.round(Math.max(...day)), '%⁵'))}</Text>)
       }
 
       const api = data.api
 
       if (api.week.total > 0 || Object.values(api.rates).some(Boolean)) {
-        rows.push(title("Coût au prix de l'API (Claude Code)"))
+        rows.push(title(t.apiCost))
 
         if (api.week.total > 0) {
           rows.push(
             <Text>
-              7 derniers jours : <Text bold>{money(api.week.total)}</Text>
+              {t.last7}<Text bold>{money(api.week.total)}</Text>
             </Text>,
           )
 
@@ -1215,7 +1470,6 @@ export const register: Register = on => {
         }
 
         const NAME: Record<Family, string> = { opus: 'Opus', sonnet: 'Sonnet', fable: 'Fable', haiku: 'Haiku' }
-        const WHY = { usage: "pas mesurable : jamais un quart du coût d'une journée", fit: 'pas mesurable : les jours se contredisent' }
         const promo = promoAt(data.promo, time)
         const mult = promo?.mult ?? 1
         const fams = FITTED.map(f => [NAME[f], FAMILY_COLOR[f] ?? MUTED, atRate(api.rates[f], mult), api.why[f]] as const)
@@ -1231,12 +1485,12 @@ export const register: Register = on => {
           if (promo) {
             rows.push(
               <Text color={VIOLET} wrap="wrap">
-                Promotion ×{mult} jusqu'au {resetClock(promo.end, true)} : un %⁷ vaut {mult} fois plus que d'habitude
+                {t.promo(String(mult), resetClock(promo.end, true))}
               </Text>,
             )
           }
 
-          rows.push(<Text dimColor>Valeur de 1 %⁷ (├─●─┤ = intervalle à 95 %)</Text>)
+          rows.push(<Text dimColor>{t.pointValue}</Text>)
 
           for (const [label, color, r, why] of fams) {
             if (!r) {
@@ -1245,7 +1499,7 @@ export const register: Register = on => {
                   <Text color={color} bold mono>
                     {label.padEnd(12)}
                   </Text>
-                  <Text dimColor>{WHY[why ?? 'usage']}</Text>
+                  <Text dimColor>{t.why[why ?? 'usage']}</Text>
                 </Text>,
               )
             } else {
@@ -1260,7 +1514,7 @@ export const register: Register = on => {
                   <Text bold> {money(r.usd)}/%⁷</Text>
                   <Text dimColor>
                     {' '}
-                    {money(r.lo)} – {money(r.hi)} · {r.days} j{r.days < 3 ? ' ⚠' : ''}
+                    {money(r.lo)} – {money(r.hi)} · {pct(r.days, t.dayUnit)}{r.days < 3 ? ' ⚠' : ''}
                   </Text>
                 </Text>,
               )
@@ -1268,7 +1522,7 @@ export const register: Register = on => {
           }
 
           const hasFive = now.fiveHour !== null && data.ratio !== null
-          rows.push(<Text dimColor>Reste au prix de l'API · {hasFive ? 'fenêtre 5 h · ' : ''}semaine</Text>)
+          rows.push(<Text dimColor>{t.remaining(hasFive)}</Text>)
           const left5 =
             now.fiveHour && data.ratio !== null ? ((100 - now.fiveHour.percentUsed) / 100) * data.ratio : null
           const left7 = now.sevenDay ? 100 - now.sevenDay.percentUsed : null
@@ -1292,8 +1546,8 @@ export const register: Register = on => {
 
           rows.push(
             dim([
-              `ajustement sur ${api.kept} jours sur ${api.days}`,
-              'prix catalogue de l’API ; la pondération réelle du quota n’est pas publiée',
+              t.fitted(api.kept, api.days),
+              t.priceNote,
             ]),
           )
         }
@@ -1304,8 +1558,8 @@ export const register: Register = on => {
       rows.push(
         <Box marginTop={1}>
           <Text dimColor>
-            {Number.isFinite(age) ? `Relevé du tracker il y a ${duration(age)}` : 'Relevé du tracker sans date'}
-            {data.source ? ` · ${data.source}` : ''}
+            {Number.isFinite(age) ? t.readingAge(duration(age)) : t.readingUndated}
+            {data.source ? ` · ${sourceName(data.source)}` : ''}
           </Text>
         </Box>,
       )
@@ -1315,8 +1569,8 @@ export const register: Register = on => {
         rows.push(
           <Text color={BAD} wrap="wrap">
             {expiry <= 0
-              ? 'Jeton du tracker expiré : lance `claude` une fois dans un terminal.'
-              : `Jeton du tracker : expire dans ${duration(expiry)}.`}
+              ? t.tokenExpired
+              : t.tokenExpires(duration(expiry))}
           </Text>,
         )
       }
@@ -1324,7 +1578,7 @@ export const register: Register = on => {
       if (data.error) {
         rows.push(
           <Text color={BAD} wrap="wrap">
-            Erreur du tracker : {data.error}
+            {t.trackerError}{data.error}
           </Text>,
         )
       }
@@ -1334,20 +1588,31 @@ export const register: Register = on => {
       <Box flexDirection="column" paddingX={1}>
         {rows}
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
-          <Text dimColor>Bande :</Text>
+          <Text dimColor>{t.band}</Text>
           {VARIANTS.map(v => (
             <Button
               key={`set-${v}`}
-              label={NAMES[v]}
+              label={t.names[v]}
               variant={v === which ? 'primary' : 'secondary'}
               onPress={() => setVariant($, v)}
+            />
+          ))}
+        </Box>
+        <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
+          <Text dimColor>{t.language}</Text>
+          {LANGS.map(l => (
+            <Button
+              key={`lang-${l}`}
+              label={LANG_NAMES[l]}
+              variant={l === currentLang ? 'primary' : 'secondary'}
+              onPress={() => setLang($, l)}
             />
           ))}
         </Box>
         <Box marginTop={1}>
           <Button
             key="reload"
-            label="Relire le tracker ↻"
+            label={t.reload}
             variant="secondary"
             onPress={async () => {
               await loadTracker($)

@@ -6,7 +6,7 @@ Une **marketplace** Claude Code est un catalogue de plugins. Une fois ajoutée, 
 
 | Plugin | Ce qu'il fait |
 |---|---|
-| [`tracker-bars`](plugins/tracker-bars)<br><img src="plugins/tracker-bars/docs/versions.png" width="360" alt=""> | Barres d'usage au-dessus du prompt : fenêtre de 5 h, semaine, contexte, avec un repère de rythme. Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude). |
+| [`tracker-bars`](plugins/tracker-bars)<br><img src="plugins/tracker-bars/docs/versions.png" width="360" alt=""> | Barres d'usage au-dessus du prompt : fenêtre de 5 h, semaine, contexte, avec un repère de rythme. En anglais par défaut, en français avec `/bars lang fr`. Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude). |
 | [`reglages`](plugins/reglages)<br><img src="plugins/reglages/docs/pied-sombre.png" width="360" alt=""> | Réglages implication, explication et challenge : 3 skills et un mod qui affiche les niveaux sous le prompt. |
 
 ## Installation

@@ -1,107 +1,115 @@
 # tracker-bars
 
-Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-dessus du prompt** pour la fenêtre de 5 h, la semaine et le contexte de la conversation, aux couleurs de [claude-usage-tracker](https://github.com/Audr1c/QuotaClaude).
+[Français](README.fr.md)
 
-> **Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude)** : le tracker relève ton quota et l'affiche en jauges dans le navigateur ; ce mod en montre l'essentiel directement dans Claude Code. Chacun marche sans l'autre.
+A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for the 5-hour window, the week and the conversation's context, in the colors of [claude-usage-tracker](https://github.com/Audr1c/QuotaClaude). In English by default, or in French.
+
+> **Companion to [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude)**: the tracker records your quota and shows it as gauges in the browser; this mod shows the essentials right inside Claude Code. Each works without the other.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/bande-sombre.png">
-  <img src="docs/bande-clair.png" alt="La bande de tracker-bars au-dessus du prompt : fenêtre de 5 h au-dessus du rythme, semaine avec de la marge, contexte">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/en/band-dark.png">
+  <img src="docs/en/band-light.png" alt="The tracker-bars band above the prompt: 5-hour window over pace, week with some slack, context">
 </picture>
 
-<sub>Images rendues à partir du code du mod, avec des données fictives (voir [outils/visuels](../../outils/visuels)).</sub>
+<sub>Images rendered from the mod's own code, with made-up data (see [outils/visuels](../../outils/visuels)).</sub>
 
-- **Bleu** : fenêtre de 5 h (%⁵).
-- **Clay** : semaine (%⁷).
-- **Violet** : contexte de la conversation.
-- **Rouge** : presque plein.
+- **Blue**: 5-hour window (%⁵).
+- **Clay**: week (%⁷).
+- **Purple**: conversation context.
+- **Red**: nearly full.
 
-> **Non officiel.** Les pourcentages de quota viennent de ce que Claude Code reçoit d'Anthropic. Leur forme peut changer sans prévenir.
+> **Unofficial.** The quota percentages come from what Claude Code receives from Anthropic. Their format may change without notice.
 
-## Ce qu'il fait
+## What it does
 
-- **Bande au-dessus du prompt** : une barre en braille par fenêtre. La partie pleine est la part **utilisée**. Un repère clair marque le **rythme**, c'est-à-dire la part de la fenêtre déjà écoulée : si la barre le dépasse, tu consommes plus vite que le temps ne passe. Un clic sur le bouton de la bande passe d'une version à l'autre.
-- **Trois versions** :
-  - `mini` : des barres courtes, le repère de rythme et le pourcentage ;
-  - `rythme` (par défaut) : des barres plus longues, l'heure du reset et le temps restant (`17h30 (1h25)`), puis la marge par rapport au rythme (`+21%⁵ marge`, négative et en rouge en cas de dépassement), le tout aligné en colonnes ;
-  - `detail` : en plus, une estimation de « plein dans ~… » quand tu vas trop vite.
+- **Band above the prompt**: one braille bar per window. The filled part is the share **used**. A light marker shows the **pace**, meaning the share of the window that has already gone by: if the bar is past it, you are using your quota faster than time is passing.
+- **Three versions**:
+  - `mini`: short bars, the pace marker and the percentage;
+  - `pace` (default): longer bars, the reset time and the time left (`17:30 (1h25m)`), then the slack against the pace (`+21%⁵ slack`, negative and red when you are over it), all lined up in columns;
+  - `detail`: also estimates "full in ~…" when you are going too fast.
 
-  ![Les trois versions de la bande : Mini, Rythme et Détail](docs/versions.png)
+  ![The three versions of the band: Mini, Pace and Detail](docs/en/versions.png)
 
-- **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
-- **Panneau d'usage** : barres détaillées avec le repère de rythme, heure de reset en heure locale, coût par famille de modèles (Opus, Sonnet, Fable, Haiku). Avec le tracker, il affiche aussi les fenêtres de 5 h qui restent avant le reset de la semaine, la valeur d'un %⁷ en dollars aux prix de l'API et l'âge du dernier relevé.
-- **Mémoire** : la version choisie reste d'une session à l'autre.
+- **Alerts**: a toast when the 5-hour window or the week passes 75%, then 90%.
+- **Usage panel**: detailed bars with the pace marker, reset time in local time, cost per model family (Opus, Sonnet, Fable, Haiku). With the tracker, it also shows how many 5-hour windows are left before the weekly reset, what one %⁷ is worth in dollars at API prices, and the age of the last reading.
+- **Two languages**: English by default, French with `/bars lang fr` or the button in the panel. Dates, numbers and amounts follow the language.
+- **Memory**: the version and language you pick carry over from one session to the next.
 
-<p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : quota, budget restant, répartition, coût des tokens, coût au prix de l'API"></p>
+<p align="center"><img src="docs/en/panel.png" width="560" alt="The Claude usage panel: quota, remaining budget, breakdown, token cost, cost at API prices"></p>
 
 ## Installation
 
-Prérequis : l'**application de bureau Claude**, onglet **Code**. Les mods ne s'affichent pas dans le `claude` du terminal.
+You need the **Claude desktop app**, **Code** tab. Mods do not show in the terminal `claude`.
 
-Le plugin fait partie de la marketplace [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace). Deux commandes à taper dans le prompt suffisent à l'installer :
+The plugin is part of the [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace) marketplace. Type these two commands in the prompt to install it:
 
 ```
 /plugin marketplace add Audr1c/claude-plugins-marketplace
 /plugin install tracker-bars@audr1c
 ```
 
-Depuis une copie locale, remplace `Audr1c/claude-plugins-marketplace` par le chemin du dossier cloné :
+To install from a local copy, replace `Audr1c/claude-plugins-marketplace` with the path of the cloned folder:
 
 ```bash
 git clone https://github.com/Audr1c/claude-plugins-marketplace.git
 ```
 
-Mise à jour : `/plugin marketplace update audr1c`. Pour mettre à jour le tracker lui-même : `python app/run.py update` dans son dossier.
+To update: `/plugin marketplace update audr1c`. To update the tracker itself: `python app/run.py update` in its folder.
 
-## Avec claude-usage-tracker (optionnel)
+## With claude-usage-tracker (optional)
 
-Sans le tracker, les barres marchent : elles utilisent les chiffres que Claude Code reçoit à chaque échange.
+The bars work without the tracker: they use the figures Claude Code receives with each exchange.
 
-Le tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) ajoute l'historique, le budget restant en fenêtres de 5 h, le coût au prix de l'API et l'avertissement avant l'expiration du jeton. Clone-le **où tu veux** :
+The tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) adds history, the remaining budget in 5-hour windows, the cost at API prices and a warning before its token expires. Clone it **wherever you like**:
 
 ```bash
 git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker
 ```
 
-Le mod cherche son dernier relevé dans cet ordre :
+The mod looks for its latest reading in this order:
 
-1. **Le dossier que tu lui indiques**, avec `/bars tracker <chemin absolu>` (par exemple `/bars tracker /home/moi/dev/claude-usage-tracker` ou `/bars tracker C:\Users\moi\claude-usage-tracker`). Ce choix est gardé d'une session à l'autre.
-2. **Le serveur local du tracker** (`http://127.0.0.1:8765`). Il tourne quand le widget est ouvert, après `python app/run.py start`, ou dès la connexion si tu l'as activé dans la configuration rapide du tracker. Dans ce cas, il n'y a rien à régler.
-3. Un dossier `claude-usage-tracker` rangé à côté de celui du mod (copie de développement).
+1. **The folder you give it**, with `/bars tracker <absolute path>` (for example `/bars tracker /home/me/dev/claude-usage-tracker` or `/bars tracker C:\Users\me\claude-usage-tracker`). This choice carries over from one session to the next.
+2. **The tracker's local server** (`http://127.0.0.1:8765`). It runs when the widget is open, after `python app/run.py start`, or from login if you turned that on in the tracker's quick setup. In that case there is nothing to configure.
+3. A `claude-usage-tracker` folder next to the mod's own (development copy).
 
-`/bars tracker` sans argument dit d'où vient le relevé, et `/bars tracker auto` revient à la recherche automatique. Le bas du panneau indique aussi la source du dernier relevé.
+`/bars tracker` with no argument says where the reading comes from, and `/bars tracker auto` goes back to automatic search. The bottom of the panel also shows the source of the last reading.
 
-## Commandes
+## Commands
 
-| Commande | Effet |
+| Command | Effect |
 |---|---|
-| `/bars` | passe à la version suivante (mini → rythme → detail) |
-| `/bars mini` · `rythme` · `detail` | choisit une version |
-| `/bars off` | masque les barres (`/bars` les ramène) |
-| `/bars panneau` | ouvre le panneau d'usage |
-| `/bars tracker <chemin>` | indique le dossier de claude-usage-tracker |
-| `/bars tracker` · `tracker auto` | dit d'où vient le relevé · revient à la recherche automatique |
+| `/bars` | switches to the next version (mini → pace → detail) |
+| `/bars mini` · `pace` · `detail` | picks a version |
+| `/bars off` | hides the bars (`/bars` brings them back) |
+| `/bars panel` | opens the usage panel |
+| `/bars lang en` · `lang fr` | picks the language |
+| `/bars tracker <path>` | sets the claude-usage-tracker folder |
+| `/bars tracker` · `tracker auto` | says where the reading comes from · goes back to automatic search |
 
-## Nouveautés
+The French names (`rythme`, `panneau`) work in both languages.
 
-- **0.4.0** : la valeur d'un %⁷ en dollars tient compte des promotions (« usage ×2 ») et des changements de forfait, avec le tracker 1.2.0. Prix d'Opus 5.6 et Sonnet 5.6. Un forfait sans limite de 5 h n'affiche plus rien sur cette fenêtre.
-- **0.3.0** : le repère de rythme s'affiche aussi en Mini et dans le panneau (5 h et semaine). Les lignes de la bande sont plus courtes et alignées en colonnes.
-- **0.2.0** : le mod trouve le tracker où qu'il soit (`/bars tracker <chemin>` ou son serveur local), même quand le plugin est installé par la marketplace. Le panneau indique la source du relevé.
-- **0.1.0** : première version.
+## What's new
+
+- **0.5.0**: English is now the default language, and French is an option: `/bars lang fr`, or the button in the panel. **If you already used the mod in French, type `/bars lang fr` once** to get it back.
+- **0.4.0**: the dollar value of one %⁷ accounts for promotions ("usage ×2") and plan changes, with tracker 1.2.0. Opus 5.6 and Sonnet 5.6 prices. A plan without a 5-hour limit no longer shows anything for that window.
+- **0.3.0**: the pace marker also shows in Mini and in the panel (5-hour window and week). The band's lines are shorter and lined up in columns.
+- **0.2.0**: the mod finds the tracker wherever it is (`/bars tracker <path>` or its local server), even when the plugin is installed from the marketplace. The panel shows the source of the reading.
+- **0.1.0**: first version.
 
 ## Structure
 
 ```
-.claude-plugin/plugin.json   manifeste du plugin
-hooks/hooks.json             déclare le module du mod
-hooks/register.tsx           le mod (bande, panneau, commande /bars, alertes)
+.claude-plugin/plugin.json   plugin manifest
+hooks/hooks.json             declares the mod's module
+hooks/register.tsx           the mod (band, panel, /bars command, alerts, texts in both languages)
 hooks/register.test.tsx      tests
-types/index.d.ts             types propres au mod
-RESSOURCES.md                table des caractères braille utilisés
+types/index.d.ts             the mod's own types
+README.md, README.fr.md      this file, in English and French
+RESSOURCES.md                table of the braille characters used (in French)
 ```
 
-`.claude-plugin/types/` est régénéré par l'application (types de l'API des mods). Il est ignoré par Git.
+`.claude-plugin/types/` is regenerated by the app (mod API types). Git ignores it.
 
-## Licence
+## License
 
-MIT, voir [LICENSE](../../LICENSE).
+MIT, see [LICENSE](../../LICENSE).

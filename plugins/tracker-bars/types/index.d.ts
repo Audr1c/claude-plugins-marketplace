@@ -9,6 +9,9 @@ export type Levels = {
 /** Les versions de la bande : `off` la masque (la commande /bars la ramène). */
 export type Variant = 'mini' | 'rythme' | 'detail' | 'off'
 
+/** La langue de l'affichage. */
+export type Lang = 'en' | 'fr'
+
 /** Compteurs de tokens par type ; `cacheWrite1h` est la part de `cacheWrite` gardée 1 h. */
 export type Tokens = { input: number; cacheWrite: number; cacheWrite1h: number; cacheRead: number; output: number }
 
@@ -51,7 +54,7 @@ export type Tracker = {
   products: { name: string; pct: number }[]
   hourly: [string, number][]
   error: string | null
-  /** Où le relevé a été lu : « serveur local » ou le chemin du fichier. */
+  /** Où le relevé a été lu : `local-server` ou le chemin du fichier. */
   source: string
 }
 
@@ -60,6 +63,7 @@ declare module 'claude-code' {
     'tracker-bars': {
       levels: Levels | null
       variant: Variant
+      lang: Lang
       tracker: Tracker | null
     }
   }

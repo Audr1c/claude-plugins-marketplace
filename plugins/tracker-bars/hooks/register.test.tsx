@@ -19,7 +19,7 @@ const PANE = {
   component: 'Pane',
   requestId: 'tracker-bars',
   props: {
-    title: 'Usage Claude',
+    title: 'Claude usage',
     isFocused: false,
     bodyColumns: 50,
     placement: 'dock',
@@ -27,6 +27,8 @@ const PANE = {
     view: {},
   },
 } as const
+
+const RUN = { command: 'bars', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
 
 const USAGE = {
   startedAt: 0,
@@ -63,16 +65,16 @@ test('the band draws the used percentage in braille, with the pace and the reset
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
-    const five = await ui.find({ type: 'Text', text: /5 h/ })
+    const five = await ui.find({ type: 'Text', text: /5h/ })
 
     // 28 % de 16 cases à 4 crans : 4 cases pleines et une à 2 crans (⡇).
     expect(five?.text).toMatch(/⣿⣿⣿⣿⡇⣀/)
     expect(five?.text).toMatch(/28%⁵/)
     expect(five?.text).not.toMatch(/consomm/)
-    expect(five?.text).toMatch(/\d\dh\d\d \(2h30\)/)
-    expect(five?.text).toMatch(/\+22%⁵ marge/)
-    expect((await ui.find({ type: 'Text', text: /Semaine/ }))?.text).toMatch(/29%⁷/)
-    expect((await ui.find({ type: 'Text', text: /Contexte/ }))?.text).toMatch(/25%/)
+    expect(five?.text).toMatch(/\d\d:\d\d \(2h30m\)/)
+    expect(five?.text).toMatch(/\+22%⁵ slack/)
+    expect((await ui.find({ type: 'Text', text: /Week/ }))?.text).toMatch(/29%⁷/)
+    expect((await ui.find({ type: 'Text', text: /Context/ }))?.text).toMatch(/25%/)
     await ui.unmount()
   }
 })
@@ -90,26 +92,26 @@ test('the pane shows what the tracker recorded', async ($, on) => {
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-  expect((await ui.find({ type: 'Text', text: /Claude Code/ }))?.text).toMatch(/70 %/)
-  expect((await ui.find({ type: 'Text', text: /fenêtre pleine/ }))?.text).toMatch(/13,25 %⁷/)
+  expect((await ui.find({ type: 'Text', text: /Claude Code/ }))?.text).toMatch(/70%/)
+  expect((await ui.find({ type: 'Text', text: /full window ≈/ }))?.text).toMatch(/13\.25%⁷/)
   // 71 points de semaine restants, à 13,25 points la fenêtre.
-  expect(await ui.find({ type: 'Text', text: /5,4.*fenêtres de 5 h/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /5\.4.*5-hour windows/ })).toBeTruthy()
 
   // Coût pondéré : 146 M de lectures de cache à ×0,1 pèsent 57 % ; 1,2 M de sortie à ×5 pèsent 23 %.
-  const read = await ui.find({ type: 'Text', text: /Lect\. cache/ })
-  expect(read?.text).toMatch(/57 % · ×0,1 · 146 M/)
-  expect((await ui.find({ type: 'Text', text: /Sortie/ }))?.text).toMatch(/23 % · ×5 · 1,2 M/)
-  expect((await ui.find({ type: 'Text', text: /Écr\. cache/ }))?.text).toMatch(/×1,25/)
+  const read = await ui.find({ type: 'Text', text: /Cache read/ })
+  expect(read?.text).toMatch(/57% · ×0\.1 · 146M/)
+  expect((await ui.find({ type: 'Text', text: /Output/ }))?.text).toMatch(/23% · ×5 · 1\.2M/)
+  expect((await ui.find({ type: 'Text', text: /Cache write/ }))?.text).toMatch(/×1\.25/)
 
   // Opus 5.5 à 20 $ le million de sortie : 4 M de sortie pour 10 points = 8 $ par point ; le jour Cowork est écarté.
   const opus = await ui.find({ type: 'Text', text: /^Opus.*\/%⁷/ })
-  expect(opus?.text).toMatch(/8,00 \$\/%⁷/)
-  expect((await ui.find({ type: 'Text', text: /^Haiku/ }))?.text).toMatch(/pas mesurable/)
+  expect(opus?.text).toMatch(/\$8\.00\/%⁷/)
+  expect((await ui.find({ type: 'Text', text: /^Haiku/ }))?.text).toMatch(/not measurable/)
   expect(opus?.text).toMatch(/●/)
   // 71 points restants dans la semaine : 568 $.
-  expect((await ui.find({ type: 'Text', text: /^Opus.*568 \$/ }))?.text).toBeTruthy()
+  expect((await ui.find({ type: 'Text', text: /^Opus.*\$568/ }))?.text).toBeTruthy()
   // 12,4 M de sortie Opus sur 7 jours : 248 $.
-  expect((await ui.find({ type: 'Text', text: /7 derniers jours/ }))?.text).toMatch(/248 \$/)
+  expect((await ui.find({ type: 'Text', text: /Last 7 days/ }))?.text).toMatch(/\$248/)
   await ui.unmount()
 })
 
@@ -139,8 +141,8 @@ test('the prompt footer shows the ultra-mini, and the pane keeps its numbers whe
   await foot.unmount()
 
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 30 } })
-  const five = await pane.find({ type: 'Text', text: /^5 h/ })
-  expect(five?.text).toMatch(/28 %⁵$/)
+  const five = await pane.find({ type: 'Text', text: /^5h/ })
+  expect(five?.text).toMatch(/28%⁵$/)
   expect(five?.text.length).toBeLessThanOrEqual(28)
   await pane.unmount()
 })
@@ -168,9 +170,70 @@ test('a promotion does not mix with normal days, and a plan without a 5-hour lim
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
   // 80 $ pour 10 points au tarif normal = 8 $ ; ×2 en ce moment = 16 $, et 71 points restants = 1136 $.
-  expect((await ui.find({ type: 'Text', text: /^Opus.*\/%⁷/ }))?.text).toMatch(/16,0 \$\/%⁷/)
-  expect((await ui.find({ type: 'Text', text: /^Opus.*1136 \$/ }))?.text).toBeTruthy()
+  expect((await ui.find({ type: 'Text', text: /^Opus.*\/%⁷/ }))?.text).toMatch(/\$16\.0\/%⁷/)
+  expect((await ui.find({ type: 'Text', text: /^Opus.*\$1136/ }))?.text).toBeTruthy()
   expect((await ui.find({ type: 'Text', text: /^Promotion/ }))?.text).toMatch(/×2/)
-  expect(await ui.find({ type: 'Text', text: /5 h/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /5h|5-hour/ })).toBeUndefined()
   await ui.unmount()
+})
+
+test('/bars lang fr switches every surface to French, keeps the choice, and the stored language is read back', async ($, on) => {
+  const kept = new Map<string, unknown>()
+  const hints: (string | undefined)[] = []
+  on('session.usage', () => ({ value: USAGE }))
+  on('clock.now', () => ({ value: 0 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('fs.read', () => ({ value: LATEST }))
+  on('ui.panes', () => ({ value: [] }))
+  on('command.register', (_, e) => {
+    hints.push(e.argumentHint)
+
+    return { value: { command: 'bars' } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect((await $.command.run({ ...RUN, args: 'lang de' })).text).toMatch(/Unknown language: de/)
+  expect(kept.has('lang')).toBe(false)
+  expect((await $.command.run({ ...RUN, args: 'lang fr' })).text).toMatch(/français/)
+  expect(kept.get('lang')).toBe('fr')
+  expect(hints[hints.length - 1]).toMatch(/panneau/)
+
+  // Une nouvelle session relit la langue gardée.
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const five = await band.find({ type: 'Text', text: /5 h/ })
+  expect(five?.text).toMatch(/\d\dh\d\d \(2h30\)/)
+  expect(five?.text).toMatch(/\+22%⁵ marge/)
+  expect(await band.find({ type: 'Text', text: /Semaine/ })).toBeTruthy()
+  await band.unmount()
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await pane.find({ type: 'Text', text: /fenêtre pleine/ }))?.text).toMatch(/13,25 %⁷/)
+  expect((await pane.find({ type: 'Text', text: /Lect\. cache/ }))?.text).toMatch(/57 % · ×0,1 · 146 M/)
+  expect((await pane.find({ type: 'Text', text: /^Opus.*\/%⁷/ }))?.text).toMatch(/8,00 \$\/%⁷/)
+
+  // Le bouton du panneau ramène l'anglais.
+  await pane.press({ key: 'lang-en' })
+  expect(kept.get('lang')).toBe('en')
+  expect(await pane.find({ type: 'Text', text: /Last 7 days/ })).toBeTruthy()
+  await pane.unmount()
+})
+
+test('/bars pace is the English name of the rythme version', async ($, on) => {
+  const kept = new Map<string, unknown>()
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  expect((await $.command.run({ ...RUN, args: 'pace' })).text).toMatch(/Pace version/)
+  expect(kept.get('variant')).toBe('rythme')
 })

@@ -1,7 +1,7 @@
 {
   "name": "tracker-bars",
-  "version": "0.4.0",
-  "description": "Barres au-dessus du prompt : usage de la fenêtre de 5 h, de la semaine et du contexte, avec un repère de rythme, aux couleurs de claude-usage-tracker.",
+  "version": "0.5.0",
+  "description": "Bars above the prompt: 5-hour window, week and context usage with a pace marker, in claude-usage-tracker's colors. English or French.",
   "author": {
     "name": "Audr1c",
     "url": "https://github.com/Audr1c"

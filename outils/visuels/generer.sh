@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Refait toutes les images des README (plugins/*/docs/*.png et docs/banniere.png).
+# Avec un argument, seulement celles dont le chemin le contient : ./generer.sh tracker-bars
 # Prérequis : Node 20+, Python 3, Google Chrome (ou CHROME=/chemin/vers/chrome).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,4 +12,4 @@ for p in tracker-bars reglages; do
   ./node_modules/.bin/esbuild "$p.tsx" --bundle --format=esm --platform=node \
     --jsx-factory=h --jsx-fragment=Fragment --outfile="$p.mjs" --log-level=warning
 done
-TZ=Europe/Paris node build.mjs "$REPO"
+TZ=Europe/Paris node build.mjs "$REPO" "${1:-}"

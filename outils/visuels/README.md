@@ -13,6 +13,8 @@ Pour tout refaire, par exemple après une modification d'un mod :
 ./outils/visuels/generer.sh
 ```
 
+Pour ne refaire que les images d'un plugin : `./outils/visuels/generer.sh tracker-bars`. Celles de tracker-bars existent en anglais (`docs/en/`) et en français (`docs/`).
+
 Prérequis : Node 20+, Python 3 et Google Chrome. Si Chrome est ailleurs, indique son chemin avec `CHROME=/chemin/vers/chrome`.
 
 Le texte, les couleurs et les caractères braille viennent du code des mods. La fenêtre autour (barre de titre, message, champ du prompt) et les polices sont une mise en scène : l'application réelle peut différer légèrement.
