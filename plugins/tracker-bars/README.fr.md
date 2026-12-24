@@ -1,0 +1,119 @@
+# tracker-bars
+
+[English](README.md)
+
+Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-dessus du prompt** pour la fenêtre de 5 h, la semaine et le contexte de la conversation, aux couleurs de [claude-usage-tracker](https://github.com/Audr1c/QuotaClaude).
+
+> **Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude)** : le tracker relève ton quota et l'affiche en jauges dans le navigateur ; ce mod en montre l'essentiel directement dans Claude Code. Chacun marche sans l'autre.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bande-sombre.png">
+  <img src="docs/bande-clair.png" alt="La bande de tracker-bars au-dessus du prompt : fenêtre de 5 h au-dessus du rythme, semaine avec de la marge, contexte">
+</picture>
+
+<sub>Images rendues à partir du code du mod, avec des données fictives (voir [outils/visuels](../../outils/visuels)).</sub>
+
+- **Bleu** : fenêtre de 5 h (%⁵).
+- **Clay** : semaine (%⁷).
+- **Violet** : contexte de la conversation.
+- **Rouge** : presque plein.
+
+> **Non officiel.** Les pourcentages de quota viennent de ce que Claude Code reçoit d'Anthropic. Leur forme peut changer sans prévenir.
+
+## Ce qu'il fait
+
+- **Bande au-dessus du prompt** : une barre en braille par fenêtre. La partie pleine est la part **utilisée**. Un repère clair marque le **rythme**, c'est-à-dire la part de la fenêtre déjà écoulée : si la barre le dépasse, tu consommes plus vite que le temps ne passe. Un clic sur le bouton de la bande passe d'une version à l'autre.
+- **Trois versions** :
+  - `mini` : des barres courtes, le repère de rythme et le pourcentage ;
+  - `rythme` (par défaut) : des barres plus longues, l'heure du reset et le temps restant (`17h30 (1h25)`), puis la marge par rapport au rythme (`+21%⁵ marge`, négative et en rouge en cas de dépassement), le tout aligné en colonnes ;
+  - `detail` : en plus, une estimation de « plein dans ~… » quand tu vas trop vite.
+
+  ![Les trois versions de la bande : Mini, Rythme et Détail](docs/versions.png)
+
+- **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
+- **Panneau d'usage** : barres détaillées avec le repère de rythme, heure de reset en heure locale, coût par famille de modèles (Opus, Sonnet, Fable, Haiku). Avec le tracker, il affiche aussi les fenêtres de 5 h qui restent avant le reset de la semaine, la valeur d'un %⁷ en dollars aux prix de l'API et l'âge du dernier relevé.
+- **Deux langues** : anglais par défaut, français avec `/bars lang fr` ou le bouton du panneau. Les dates, les nombres et les montants suivent la langue.
+- **Mémoire** : la version et la langue choisies restent d'une session à l'autre.
+
+<p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : quota, budget restant, répartition, coût des tokens, coût au prix de l'API"></p>
+
+## Installation
+
+Prérequis : l'**application de bureau Claude**, onglet **Code**. Les mods ne s'affichent pas dans le `claude` du terminal.
+
+Le plugin fait partie de la marketplace [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace). Deux commandes à taper dans le prompt suffisent à l'installer :
+
+```
+/plugin marketplace add Audr1c/claude-plugins-marketplace
+/plugin install tracker-bars@audr1c
+```
+
+Depuis une copie locale, remplace `Audr1c/claude-plugins-marketplace` par le chemin du dossier cloné :
+
+```bash
+git clone https://github.com/Audr1c/claude-plugins-marketplace.git
+```
+
+Mise à jour : `/plugin marketplace update audr1c`. Pour mettre à jour le tracker lui-même : `python app/run.py update` dans son dossier.
+
+Pour passer en français (à faire une seule fois) :
+
+```
+/bars lang fr
+```
+
+## Avec claude-usage-tracker (optionnel)
+
+Sans le tracker, les barres marchent : elles utilisent les chiffres que Claude Code reçoit à chaque échange.
+
+Le tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) ajoute l'historique, le budget restant en fenêtres de 5 h, le coût au prix de l'API et l'avertissement avant l'expiration du jeton. Clone-le **où tu veux** :
+
+```bash
+git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker
+```
+
+Le mod cherche son dernier relevé dans cet ordre :
+
+1. **Le dossier que tu lui indiques**, avec `/bars tracker <chemin absolu>` (par exemple `/bars tracker /home/moi/dev/claude-usage-tracker` ou `/bars tracker C:\Users\moi\claude-usage-tracker`). Ce choix est gardé d'une session à l'autre.
+2. **Le serveur local du tracker** (`http://127.0.0.1:8765`). Il tourne quand le widget est ouvert, après `python app/run.py start`, ou dès la connexion si tu l'as activé dans la configuration rapide du tracker. Dans ce cas, il n'y a rien à régler.
+3. Un dossier `claude-usage-tracker` rangé à côté de celui du mod (copie de développement).
+
+`/bars tracker` sans argument dit d'où vient le relevé, et `/bars tracker auto` revient à la recherche automatique. Le bas du panneau indique aussi la source du dernier relevé.
+
+## Commandes
+
+| Commande | Effet |
+|---|---|
+| `/bars` | passe à la version suivante (mini → rythme → detail) |
+| `/bars mini` · `rythme` (ou `pace`) · `detail` | choisit une version |
+| `/bars off` | masque les barres (`/bars` les ramène) |
+| `/bars panneau` (ou `panel`) | ouvre le panneau d'usage |
+| `/bars lang fr` · `lang en` | choisit la langue |
+| `/bars tracker <chemin>` | indique le dossier de claude-usage-tracker |
+| `/bars tracker` · `tracker auto` | dit d'où vient le relevé · revient à la recherche automatique |
+
+## Nouveautés
+
+- **0.5.0** : l'anglais devient la langue par défaut, et le français est une option : `/bars lang fr`, ou le bouton du panneau. **Si tu utilisais déjà le mod, tape `/bars lang fr` une fois** pour le retrouver en français.
+- **0.4.0** : la valeur d'un %⁷ en dollars tient compte des promotions (« usage ×2 ») et des changements de forfait, avec le tracker 1.2.0. Prix d'Opus 5.6 et Sonnet 5.6. Un forfait sans limite de 5 h n'affiche plus rien sur cette fenêtre.
+- **0.3.0** : le repère de rythme s'affiche aussi en Mini et dans le panneau (5 h et semaine). Les lignes de la bande sont plus courtes et alignées en colonnes.
+- **0.2.0** : le mod trouve le tracker où qu'il soit (`/bars tracker <chemin>` ou son serveur local), même quand le plugin est installé par la marketplace. Le panneau indique la source du relevé.
+- **0.1.0** : première version.
+
+## Structure
+
+```
+.claude-plugin/plugin.json   manifeste du plugin
+hooks/hooks.json             déclare le module du mod
+hooks/register.tsx           le mod (bande, panneau, commande /bars, alertes)
+hooks/register.test.tsx      tests
+types/index.d.ts             types propres au mod
+README.md, README.fr.md      ce fichier, en anglais et en français
+RESSOURCES.md                table des caractères braille utilisés
+```
+
+`.claude-plugin/types/` est régénéré par l'application (types de l'API des mods). Il est ignoré par Git.
+
+## Licence
+
+MIT, voir [LICENSE](../../LICENSE).

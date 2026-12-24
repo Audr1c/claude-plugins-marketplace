@@ -1,5 +1,5 @@
 // Builds the README images from the mods' real render output (harness.mjs) and screenshots them with Chrome.
-// Usage: TZ=Europe/Paris node build.mjs <marketplace repo dir>
+// Usage: TZ=Europe/Paris node build.mjs <marketplace repo dir> [text in the image path, to redo only those]
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
@@ -9,17 +9,19 @@ const run = (bundle, sc) => JSON.parse(execFileSync('node', ['harness.mjs', bund
 const base = JSON.parse(readFileSync('base.json', 'utf8'))
 
 const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 110, scroll: { offset: 0, bodyRows: 9 }, view: {} }
-const tbPane = { title: 'Usage Claude', isFocused: false, bodyColumns: 62, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
+const tbPane = { title: 'Claude usage', isFocused: false, bodyColumns: 62, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
 const rgPane = { title: 'Réglages', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 80 }, view: {} }
 const MODE = { type: 'Text', props: { dimColor: true }, children: ['Auto'] }
 
-writeFileSync('sc-tb.json', JSON.stringify({
-  ...base, server: 'latest.json', files: {}, engine: null,
+const tbScenario = lang => writeFileSync(`sc-tb-${lang}.json`, JSON.stringify({
+  ...base, server: 'latest.json', files: {}, engine: null, store: { lang },
   surfaces: [
     ...['mini', 'rythme', 'detail'].map(v => ({ name: v, component: 'AbovePrompt', props: BAND, state: { 'tracker-bars.variant': v } })),
     { name: 'pane', component: 'Pane', requestId: 'tracker-bars', props: tbPane },
   ],
 }))
+tbScenario('en')
+tbScenario('fr')
 writeFileSync('sc-rg.json', JSON.stringify({
   ...base, engine: MODE, skills: [['explication', 'high'], ['challenge', 'xhigh']],
   surfaces: [
@@ -27,7 +29,8 @@ writeFileSync('sc-rg.json', JSON.stringify({
     { name: 'pane', component: 'Pane', requestId: 'reglages', props: rgPane },
   ],
 }))
-const tb = run('./tracker-bars.mjs', 'sc-tb.json')
+const tb = run('./tracker-bars.mjs', 'sc-tb-fr.json')
+const tbEn = run('./tracker-bars.mjs', 'sc-tb-en.json')
 const rg = run('./reglages.mjs', 'sc-rg.json')
 
 const CSS = `
@@ -66,10 +69,17 @@ const page = (theme, body, width) =>
 
 const chat = `<div class="msg"><div class="who">Claude</div>Les tests passent. J'ai aussi mis à jour le README avec la nouvelle option.</div>`
 const prompt = right => `<div class="prompt"><div class="ph">Réponds à Claude…</div><div class="foot"><span>Opus 5.5</span><span>${right}</span></div></div>`
+const chatEn = `<div class="msg"><div class="who">Claude</div>The tests pass. I also updated the README with the new option.</div>`
+const promptEn = `<div class="prompt"><div class="ph">Reply to Claude…</div><div class="foot"><span>Opus 5.6</span><span>Auto</span></div></div>`
 const window_ = (inner, title = 'Claude · Code') => `<div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">${title}</span></div>${inner}</div>`
 
 const pages = {
-  // tracker-bars
+  // tracker-bars, en anglais (README.md)
+  'plugins/tracker-bars/docs/en/band-light.png': page('light', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
+  'plugins/tracker-bars/docs/en/band-dark.png': page('dark', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
+  'plugins/tracker-bars/docs/en/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Pace (default)'], ['detail', 'Detail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tbEn[k]}</div></div>`).join('')}</div></div>`, 1060),
+  'plugins/tracker-bars/docs/en/panel.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Claude usage</div><div class="body">${tbEn.pane}</div></div>`, 760),
+  // tracker-bars, en français (README.fr.md)
   'plugins/tracker-bars/docs/bande-clair.png': page('light', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
   'plugins/tracker-bars/docs/bande-sombre.png': page('dark', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
   'plugins/tracker-bars/docs/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Rythme (par défaut)'], ['detail', 'Détail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tb[k]}</div></div>`).join('')}</div></div>`, 1060),
@@ -101,7 +111,7 @@ pages['docs/banniere.png'] = page('dark', `
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--font-render-hinting=none', '--disable-crash-reporter', '--disable-breakpad'] })
 const tab = await browser.newPage()
 await tab.setViewport({ width: 1400, height: 900, deviceScaleFactor: 2 })
-for (const [out, html] of Object.entries(pages)) {
+for (const [out, html] of Object.entries(pages).filter(([out]) => out.includes(process.argv[3] ?? ''))) {
   writeFileSync('page.html', html)
   await tab.goto(`file://${process.cwd()}/page.html`)
   await tab.evaluate(() => document.fonts.ready)
