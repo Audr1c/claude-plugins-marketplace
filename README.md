@@ -11,13 +11,15 @@ Une **marketplace** Claude Code est un catalogue de plugins. Une fois ajoutée, 
 
 ## Installation
 
-Dans Claude Code (terminal ou onglet Code de l'application de bureau) :
+Dans un terminal (PowerShell sous Windows) :
 
+```bash
+claude plugin marketplace add Audr1c/claude-plugins-marketplace
+claude plugin install tracker-bars@audr1c
+claude plugin install reglages@audr1c
 ```
-/plugin marketplace add Audr1c/claude-plugins-marketplace
-/plugin install tracker-bars@audr1c
-/plugin install reglages@audr1c
-```
+
+Puis tape `/reload-plugins` dans Claude Code, ou redémarre l'application. Si `claude` est introuvable, [installe d'abord Claude Code](https://code.claude.com/docs/en/quickstart). Dans l'application de bureau, `/plugin …` ouvre seulement la page des plugins : passe par le terminal.
 
 Pour mettre à jour le catalogue, puis chaque plugin, dans un terminal (ensuite `/reload-plugins` dans Claude Code) :
 

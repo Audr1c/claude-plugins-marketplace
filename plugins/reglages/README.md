@@ -45,12 +45,14 @@ Un réglage vaut jusqu'à la fin de la conversation. Une demande ponctuelle (« 
 
 ## Installation
 
-Le plugin fait partie de la marketplace [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace). Deux commandes à taper dans le prompt suffisent à l'installer :
+Le plugin fait partie de la marketplace [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace). Deux commandes à lancer dans un terminal (PowerShell sous Windows) suffisent à l'installer :
 
+```bash
+claude plugin marketplace add Audr1c/claude-plugins-marketplace
+claude plugin install reglages@audr1c
 ```
-/plugin marketplace add Audr1c/claude-plugins-marketplace
-/plugin install reglages@audr1c
-```
+
+Puis tape `/reload-plugins` dans Claude Code, ou redémarre l'application. Si `claude` est introuvable, [installe d'abord Claude Code](https://code.claude.com/docs/en/quickstart). Dans l'application de bureau, `/plugin …` ouvre seulement la page des plugins : passe par le terminal.
 
 Depuis une copie locale, remplace `Audr1c/claude-plugins-marketplace` par le chemin du dossier cloné :
 
