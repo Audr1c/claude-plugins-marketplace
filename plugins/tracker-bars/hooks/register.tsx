@@ -1,17 +1,20 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Api, Family, Lang, Levels, Promo, Rate, Tokens, Tracker, Variant, Window } from '../types'
+import type { Api, Lang, Levels, Promo, Tokens, Tracker, Variant, Window } from '../types'
 
 // Palette de claude-usage-tracker (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
-const BLUE = '#6A9BCC'
+const BLUE = '#6497CA' // un peu plus soutenu que dans le widget sombre : 3:1 au moins sur fond clair et sur fond sombre
 const CLAY = '#D97757'
 const VIOLET = '#8B6FB0'
 const SAGE = '#6B8F4E'
 const MUTED = '#A6A39A'
-const FAMILY_COLOR: Record<string, string> = { opus: '#6A9BCC', sonnet: '#8B6FB0', haiku: '#6B8F4E', fable: '#D97757' }
+const FAMILY_COLOR: Record<string, string> = { opus: BLUE, sonnet: '#8B6FB0', haiku: '#6B8F4E', fable: '#D97757' }
 const BAD = '#C2453B'
+// Textes d'état : les clés du thème de l'app, lisibles en clair comme en sombre (un hex fixe ne peut pas l'être dans les deux).
+const OVER = 'error'
+const UNDER = 'success'
 // Couleurs du thème de l'application : elles suivent le mode clair ou sombre.
 // Le fond d'une barre est une trame claire : lisible en mode clair comme en mode sombre.
 const TRACK = '#A6A39A'
@@ -89,6 +92,8 @@ const LOCAL_SERVER = 'local-server'
 
 const levels = atom({ plugin: 'tracker-bars', key: 'levels' } as const, null)
 const variant = atom({ plugin: 'tracker-bars', key: 'variant' } as const, 'rythme')
+// Compte les clics sur « Ouvrir le tracker » : le bouton change de clé à chaque fois (voir le panneau).
+const siteClicks = atom({ plugin: 'tracker-bars', key: 'siteClicks' } as const, 0)
 const tracker = atom({ plugin: 'tracker-bars', key: 'tracker' } as const, null)
 const lang = atom({ plugin: 'tracker-bars', key: 'lang' } as const, 'en')
 
@@ -133,51 +138,26 @@ const EN = {
   langSet: 'Language: English. /bars lang fr passe en français.',
   langUnknown: (l: string) => `Unknown language: ${l}. Available: /bars lang en | fr.`,
   // Panneau
-  quota: 'Quota',
-  resetIn: (d: string) => `resets in ${d}`,
-  resetUnknown: 'reset unknown',
-  overPace: (v: string) => `${v} over pace`,
-  underPace: (v: string) => `${v} of slack`,
-  noTrackerPane: 'No reading found. Start the tracker server (python app/run.py start), or set its folder: /bars tracker <path>.',
-  budget: 'Remaining budget',
-  windowsLeft: 'full 5-hour windows before the weekly reset',
-  oneWindow: (v: string) => `one full window ≈ ${v}`,
-  ratioPerDay: 'ratio per day',
+  ringAlt: (list: string) => `Two rings, week outside and 5 hours inside: ${list}`,
+  full: 'full',
+  windows: '5-hour windows left this week',
   breakdown: 'Weekly breakdown',
-  tokenCost: 'Token cost this week (Claude Code)',
-  tokenCostNote: 'share of cost · price per token · number of tokens',
-  input: 'Input',
-  cacheWrite: 'Cache write',
-  cacheRead: 'Cache read',
-  output: 'Output',
-  saving: (p: string) => `Caching saves ${p} of the cost`,
-  cacheHit: (p: string) => `cache hit rate ${p}`,
-  thinking: (p: string) => `thinking ${p} of output`,
-  subagents: (p: string) => `subagents ${p}`,
-  messages: (n: number) => `${n} messages`,
-  tokensPerPoint: (n: string) => `${n} tok per %⁷`,
-  costPerDay: (n: number) => `Cost per day (last ${n} active days)`,
-  today: 'Today',
-  inputEquivalent: (day: string, n: string) => `${day}: ${n} input-token equivalent`,
-  perHour: '5-hour window used per hour (24h)',
-  peak: (v: string) => `Peak: ${v} in one hour`,
-  apiCost: 'Cost at API prices (Claude Code)',
-  last7: 'Last 7 days: ',
-  why: { usage: "not measurable: never a quarter of a day's cost", fit: 'not measurable: the days contradict each other' },
-  promo: (mult: string, end: string) => `Promotion ×${mult} until ${end}: one %⁷ is worth ${mult} times its usual value`,
-  pointValue: 'Value of 1 %⁷ (├─●─┤ = 95% interval)',
-  dayUnit: 'd',
-  remaining: (five: boolean) => `Remaining at API prices · ${five ? '5-hour window · ' : ''}week`,
-  fitted: (kept: number, days: number) => `fitted on ${kept} of ${days} days`,
-  priceNote: "API list prices; the quota's real weighting is not published",
-  readingAge: (d: string) => `Tracker reading from ${d} ago`,
-  readingUndated: 'Undated tracker reading',
+  others: 'Others',
+  perHour: '5-hour window, by hour',
+  costPerDay: 'API cost, 7 days',
+  windowCost: 'Cost of a full 5-hour window',
+  promo: (mult: string, end: string) => `×${mult} until ${end}`,
+  openSite: 'Open the tracker ↗',
+  siteDown: (url: string) => `The tracker is not running at ${url}. Start it with: python app/run.py start`,
+  siteCopied: (url: string) => `Could not open the browser. Address: ${url}`,
+  reload: 'Reload ↻',
+  noQuota: 'No quota figures yet: they arrive with the first reply of the session.',
+  noTrackerPane: 'No reading found. Start the tracker server (python app/run.py start), or set its folder: /bars tracker <path>.',
   tokenExpired: 'Tracker token expired: run `claude` once in a terminal.',
   tokenExpires: (d: string) => `Tracker token: expires in ${d}.`,
   trackerError: 'Tracker error: ',
   band: 'Band:',
   language: 'Language:',
-  reload: 'Reload tracker ↻',
 }
 
 const FR: typeof EN = {
@@ -210,51 +190,26 @@ const FR: typeof EN = {
   shown: name => `Barres : version ${name}. Autres : /bars mini | rythme | detail | off | panneau.`,
   langSet: 'Langue : français. /bars lang en switches to English.',
   langUnknown: l => `Langue inconnue : ${l}. Disponibles : /bars lang en | fr.`,
-  quota: 'Quota',
-  resetIn: d => `reset dans ${d}`,
-  resetUnknown: 'reset inconnu',
-  overPace: v => `${v} au-dessus du rythme`,
-  underPace: v => `${v} de marge`,
-  noTrackerPane: 'Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : /bars tracker <chemin>.',
-  budget: 'Budget restant',
-  windowsLeft: 'fenêtres de 5 h pleines avant le reset de la semaine',
-  oneWindow: v => `une fenêtre pleine ≈ ${v}`,
-  ratioPerDay: 'ratio par jour',
+  ringAlt: list => `Deux anneaux, semaine dehors et 5 h dedans : ${list}`,
+  full: 'plein',
+  windows: 'Fenêtres de 5 h restantes cette semaine',
   breakdown: 'Répartition de la semaine',
-  tokenCost: 'Coût des tokens de la semaine (Claude Code)',
-  tokenCostNote: "part du coût · prix d'un token · nombre de tokens",
-  input: 'Entrée',
-  cacheWrite: 'Écr. cache',
-  cacheRead: 'Lect. cache',
-  output: 'Sortie',
-  saving: p => `Le cache économise ${p} du coût`,
-  cacheHit: p => `taux de cache ${p}`,
-  thinking: p => `réflexion ${p} de la sortie`,
-  subagents: p => `sous-agents ${p}`,
-  messages: n => `${n} messages`,
-  tokensPerPoint: n => `${n} tok par %⁷`,
-  costPerDay: n => `Coût par jour (${n} derniers jours actifs)`,
-  today: "Aujourd'hui",
-  inputEquivalent: (day, n) => `${day} : ${n} en équivalent tokens d'entrée`,
-  perHour: 'Fenêtre 5 h utilisée par heure (24 h)',
-  peak: v => `Pic : ${v} en une heure`,
-  apiCost: "Coût au prix de l'API (Claude Code)",
-  last7: '7 derniers jours : ',
-  why: { usage: "pas mesurable : jamais un quart du coût d'une journée", fit: 'pas mesurable : les jours se contredisent' },
-  promo: (mult, end) => `Promotion ×${mult} jusqu'au ${end} : un %⁷ vaut ${mult} fois plus que d'habitude`,
-  pointValue: 'Valeur de 1 %⁷ (├─●─┤ = intervalle à 95 %)',
-  dayUnit: 'j',
-  remaining: five => `Reste au prix de l'API · ${five ? 'fenêtre 5 h · ' : ''}semaine`,
-  fitted: (kept, days) => `ajustement sur ${kept} jours sur ${days}`,
-  priceNote: 'prix catalogue de l’API ; la pondération réelle du quota n’est pas publiée',
-  readingAge: d => `Relevé du tracker il y a ${d}`,
-  readingUndated: 'Relevé du tracker sans date',
+  others: 'Autres',
+  perHour: 'Fenêtre 5 h, heure par heure',
+  costPerDay: 'Coût API, 7 jours',
+  windowCost: "Coût d'une fenêtre 5 h pleine",
+  promo: (mult, end) => `×${mult} jusqu'au ${end}`,
+  openSite: 'Ouvrir le tracker ↗',
+  siteDown: url => `Le tracker ne tourne pas à ${url}. Lance-le avec : python app/run.py start`,
+  siteCopied: url => `Impossible d'ouvrir le navigateur. Adresse : ${url}`,
+  reload: 'Relire ↻',
+  noQuota: "Pas encore de chiffres de quota : ils arrivent avec la première réponse de la session.",
+  noTrackerPane: 'Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : /bars tracker <chemin>.',
   tokenExpired: 'Jeton du tracker expiré : lance `claude` une fois dans un terminal.',
   tokenExpires: d => `Jeton du tracker : expire dans ${d}.`,
   trackerError: 'Erreur du tracker : ',
   band: 'Bande :',
   language: 'Langue :',
-  reload: 'Relire le tracker ↻',
 }
 
 /** Les textes d'une langue, et ses formats de nombres, de montants, de durées et de dates. */
@@ -262,7 +217,13 @@ const locale = (lang: Lang) => {
   const isFr = lang === 'fr'
   const t = isFr ? FR : EN
 
-  const decimal = (n: number, digits = 1): string => (isFr ? n.toFixed(digits).replace('.', ',') : n.toFixed(digits))
+  /** 11722.5 : « 11 722,5 » en français, « 11,722.5 » en anglais. */
+  const decimal = (n: number, digits = 1): string => {
+    const [whole = '', part] = n.toFixed(digits).split('.')
+    const grouped = whole.replace(/\B(?=(\d{3})+$)/g, isFr ? '\u202f' : ',')
+
+    return part === undefined ? grouped : `${grouped}${isFr ? ',' : '.'}${part}`
+  }
 
   /** Une valeur et son unité : « 28 % » en français, « 28% » en anglais. */
   const pct = (n: number | string, unit = '%'): string => (isFr ? `${n} ${unit}` : `${n}${unit}`)
@@ -279,6 +240,10 @@ const locale = (lang: Lang) => {
   }
 
   const count = (n: number): string => {
+    if (n >= 1e9) {
+      return pct(decimal(n / 1e9), isFr ? 'Md' : 'B')
+    }
+
     if (n >= 1e6) {
       return pct(decimal(n / 1e6, n >= 1e8 ? 0 : 1), 'M')
     }
@@ -336,22 +301,10 @@ const locale = (lang: Lang) => {
     return `${day} ${hm}`
   }
 
-  const until = (resetsAt: string | undefined, now: number): string => {
-    const ms = resetsAt ? Date.parse(resetsAt) - now : NaN
-
-    return Number.isFinite(ms) && ms > 0 ? duration(ms) : ''
-  }
-
-  const times = (n: number, cost: number): string => {
-    const v = n > 0 ? cost / n : 0
-
-    return `×${Number.isInteger(v) ? v : decimal(v, v < 1 ? 1 : 2)}`
-  }
-
   /** D'où vient le relevé, à afficher. */
   const sourceName = (source: string): string => (source === LOCAL_SERVER ? t.localServer : source)
 
-  return { t, decimal, pct, money, count, duration, shortDuration, shortClock, resetClock, until, times, sourceName }
+  return { t, decimal, pct, money, count, duration, shortDuration, shortClock, resetClock, sourceName }
 }
 
 const LOCALES = { en: locale('en'), fr: locale('fr') }
@@ -396,6 +349,236 @@ const fullIn = (w: Window, span: number, now: number): number | null => {
   return eta < left ? eta : null
 }
 
+/** Part de la fenêtre utilisée au reset si le rythme reste le même, ou null (même règle que `fullIn` et que CU.outlook du tracker). */
+const endAt = (w: Window, span: number, now: number): number | null => {
+  const left = w.resetsAt ? Date.parse(w.resetsAt) - now : NaN
+  const elapsed = span - left
+
+  return !Number.isFinite(left) || left <= 0 || elapsed < span / 10 || w.percentUsed <= 0 ? null : (w.percentUsed * span) / elapsed
+}
+
+// ---------- l'anneau de claude-usage-tracker (app/web/js/gauge.js), en image ----------
+// Une image ne suit pas le thème de l'app : seulement des couleurs lisibles sur fond clair comme sur fond sombre.
+
+type Ring = { r: number; width: number; used: number; pace: number | null; end: number | null; color: string; isInner: boolean; marks: number[] }
+
+// Au-delà de 100 %, la projection continue dans l'ouverture de l'anneau, à la même échelle ; après `max`, il n'y a plus la
+// place avant le début de l'anneau : une flèche le dit.
+const RING = { x: 150, y: 146, start: 135, sweep: 270, max: 126, grey: '#8C8981' }
+
+const ringPoint = (v: number, r: number): [number, number] => {
+  const a = ((RING.start + (RING.sweep * v) / 100) * Math.PI) / 180
+
+  return [RING.x + r * Math.cos(a), RING.y + r * Math.sin(a)]
+}
+
+const ringArc = (from: number, to: number, r: number): string => {
+  const [a, b] = [ringPoint(from, r), ringPoint(to, r)]
+
+  return `M${a.map(n => n.toFixed(2)).join(' ')}A${r} ${r} 0 ${(RING.sweep * (to - from)) / 100 > 180 ? 1 : 0} 1 ${b.map(n => n.toFixed(2)).join(' ')}`
+}
+
+const ringLine = (v: number, r0: number, r1: number, color: string, width: number): string => {
+  const [a, b] = [ringPoint(v, r0), ringPoint(v, r1)]
+
+  return `<path d="M${a.map(n => n.toFixed(2)).join(' ')}L${b.map(n => n.toFixed(2)).join(' ')}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`
+}
+
+/** Un anneau : graduations de temps, fond, utilisé, projection en pointillés, repère de rythme. */
+const ringMarkup = (g: Ring): string => {
+  const half = g.width / 2
+  const out = g.isInner ? -1 : 1
+  const gap = (100 * (half + 4)) / (((RING.sweep * Math.PI) / 180) * g.r)
+  const stroke = (d: string, color: string, width: number, rest = '') =>
+    `<path d="${d}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"${rest}/>`
+  const parts = [
+    ...g.marks.map(v => ringLine(v, g.r + out * (half + 4), g.r + out * (half + 10), RING.grey, 1.4)),
+    stroke(ringArc(0, 100, g.r), RING.grey, g.width, ' stroke-opacity=".28"'),
+  ]
+
+  if (g.used > 0.3) {
+    parts.push(stroke(ringArc(0, Math.min(100, g.used), g.r), g.color, g.width))
+  }
+
+  if (g.end !== null && g.used < 100) {
+    const isOver = g.end >= 100
+    const from = g.used + (g.used > 0.3 ? gap : 0)
+    const to = Math.min(g.end, RING.max)
+    const near = gap * 0.6
+    const color = isOver ? BAD : g.color
+    const dots = (a: number, b: number, c: string) => {
+      if (b > a) {
+        parts.push(stroke(ringArc(a, b, g.r), c, g.width * 0.26, ` stroke-dasharray="0.1 ${(g.width * 0.5).toFixed(1)}"`))
+      }
+    }
+
+    dots(from, isOver ? 100 - near : to - gap * 0.75, g.color)
+
+    if (isOver) {
+      // Le trait rouge dit où la fenêtre est pleine, les points rouges de combien ce rythme la dépasse.
+      dots(Math.max(from, 100 + near), to - gap * 0.75, BAD)
+      parts.push(ringLine(100, g.r - half - 4, g.r + half + 4, BAD, 5))
+    }
+
+    const [x, y] = ringPoint(to, g.r)
+
+    if (g.end > RING.max) {
+      const turn = RING.start + (RING.sweep * to) / 100 + 90
+      parts.push(
+        `<path d="M-4 -6L4 0L-4 6" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${turn.toFixed(1)})" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+      )
+    } else if (to > Math.max(from, isOver ? 100 + near : 0)) {
+      parts.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(g.width * 0.34).toFixed(1)}" stroke="${color}" stroke-width="3"/>`)
+    }
+  }
+
+  if (g.pace !== null) {
+    // Le triangle du rythme, du côté des graduations, et son trait en travers de l'anneau.
+    const [tip, base] = [ringPoint(g.pace, g.r + out * (half + 3)), ringPoint(g.pace, g.r + out * (half + 14))]
+    const a = ((RING.start + (RING.sweep * g.pace) / 100) * Math.PI) / 180
+    const [px, py] = [-Math.sin(a) * 6, Math.cos(a) * 6]
+    const at = (x: number, y: number) => `${x.toFixed(2)},${y.toFixed(2)}`
+    parts.push(
+      ringLine(g.pace, g.r - half - 2, g.r + half + 2, RING.grey, 3.4),
+      `<polygon points="${at(tip[0], tip[1])} ${at(base[0] + px, base[1] + py)} ${at(base[0] - px, base[1] - py)}" fill="${RING.grey}"/>`,
+    )
+  }
+
+  return parts.join('')
+}
+
+/** Sans dépassement, rien ne passe dans l'ouverture du bas : l'image s'arrête sous l'anneau. */
+const ringHeight = (rings: Ring[]) => (rings.some(g => g.end !== null && g.end >= 100 && g.used < 100) ? 272 : 242)
+
+const ringSvg = (rings: Ring[], center: { text: string; color: string; y: number }[]): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 ${ringHeight(rings)}" width="300" height="${ringHeight(rings)}" fill="none">${rings.map(ringMarkup).join('')}${center
+    .map(
+      c =>
+        `<text x="${RING.x}" y="${c.y}" text-anchor="middle" font-family="Georgia, serif" font-size="36" fill="${c.color}">${c.text}</text>`,
+    )
+    .join('')}</svg>`
+
+// ---------- petits graphiques du panneau, en image ----------
+// Même contrainte que l'anneau : des couleurs lisibles sur fond clair et sombre, sans dépendre du thème.
+
+const AXIS = '#7F7C75'
+const FAMILY_ORDER = ['opus', 'fable', 'sonnet', 'haiku', 'other'] as const
+const n2 = (n: number) => Number(n.toFixed(2))
+type Drawing = { source: string; width: number; height: number }
+const chartSvg = (width: number, height: number, body: string): Drawing => ({
+  width,
+  height,
+  source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="system-ui, sans-serif" font-size="12" fill="${AXIS}">${body}</svg>`,
+})
+const label = (x: number, y: number, text: string, anchor = 'middle', bold = false) =>
+  `<text x="${n2(x)}" y="${n2(y)}" text-anchor="${anchor}"${bold ? ' font-weight="600"' : ''}>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`
+
+/** Une colonne posée sur `base`, arrondie en haut seulement. */
+const column = (x: number, base: number, w: number, h: number, color: string, opacity = 1): string => {
+  const r = Math.min(3, h, w / 2)
+
+  return `<path d="M${n2(x)} ${n2(base)}v${n2(-(h - r))}q0 ${-r} ${r} ${-r}h${n2(w - 2 * r)}q${r} 0 ${r} ${r}v${n2(h - r)}z" fill="${color}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}/>`
+}
+
+/** Une barre entière découpée en parts, séparées par un vide. */
+const shareSvg = (width: number, parts: { value: number; color: string }[]): Drawing => {
+  const total = parts.reduce((s, p) => s + p.value, 0)
+  const room = width - 2 * (parts.length - 1)
+  let x = 0
+  const body = parts.map(p => {
+    const w = Math.max(2, (p.value / total) * room)
+    const rect = `<rect x="${n2(x)}" y="0" width="${n2(w)}" height="16" rx="3" fill="${p.color}"/>`
+    x += w + 2
+
+    return rect
+  })
+
+  return chartSvg(width, 16, body.join(''))
+}
+
+/** Une barre de niveau. En image : selon la police, `█` et `▌` n'ont pas la même hauteur, et une barre en caractères se décale. */
+const levelSvg = (width: number, used: number, color: string): Drawing => {
+  const w = (Math.max(0, Math.min(100, used)) / 100) * width
+
+  return chartSvg(
+    width,
+    12,
+    `<rect width="${width}" height="12" rx="3" fill-opacity=".28"/>${w > 0 ? `<rect width="${n2(Math.max(3, w))}" height="12" rx="3" fill="${color}"/>` : ''}`,
+  )
+}
+
+/** Une case par fenêtre de 5 h de la semaine : pleines, celles qui restent ; la dernière l'est en partie. */
+const pipsSvg = (width: number, left: number, all: number): Drawing => {
+  const count = Math.max(1, Math.ceil(all - 0.05))
+  const w = Math.min(44, (width - 4 * (count - 1)) / count)
+  const body = Array.from({ length: count }, (_, i) => {
+    const x = i * (w + 4)
+    const fill = Math.max(0, Math.min(1, left - i))
+
+    return (
+      `<rect x="${n2(x)}" y="0" width="${n2(w)}" height="16" rx="3" fill-opacity=".28"/>` +
+      (fill > 0.02 ? `<rect x="${n2(x)}" y="0" width="${n2(w * fill)}" height="16" rx="3" fill="${CLAY}"/>` : '')
+    )
+  })
+
+  return chartSvg(width, 16, body.join(''))
+}
+
+/** Les 24 dernières heures : une colonne par heure, l'heure écrite toutes les 6 h, le pic chiffré. */
+const hoursSvg = (width: number, values: number[], hourOf: (i: number) => string, peak: string): Drawing => {
+  const [top, base] = [18, 74]
+  const max = Math.max(...values, 1)
+  const step = width / values.length
+  const at = values.indexOf(Math.max(...values))
+  const body = values.map((v, i) => (v > 0 ? column(i * step + 1, base, step - 2, Math.max(2, (v / max) * (base - top)), BLUE, i === at ? 1 : 0.6) : ''))
+  const ticks = values.map((_, i) => ((values.length - 1 - i) % 6 === 0 ? label(Math.max(14, Math.min(width - 14, (i + 0.5) * step)), base + 16, hourOf(i)) : ''))
+  const cap = label(Math.max(20, Math.min(width - 20, (at + 0.5) * step)), top - 5, peak, 'middle', true)
+
+  return chartSvg(width, 94, `<rect y="${base}" width="${width}" height="1" fill-opacity=".5"/>${body.join('')}${ticks.join('')}${cap}`)
+}
+
+/** Une colonne par jour, empilée par famille de modèles, avec son total et l'initiale du jour. */
+const daysSvg = (width: number, days: { name: string; total: string; parts: { value: number; color: string }[] }[]): Drawing => {
+  const [top, base] = [20, 96]
+  const max = Math.max(...days.map(d => d.parts.reduce((s, p) => s + p.value, 0)), 0.01)
+  const step = width / days.length
+  const w = Math.min(28, step - 8)
+  const body = days.map((d, i) => {
+    const x = (i + 0.5) * step
+    const shown = d.parts.filter(p => p.value > 0)
+    let y = base
+    const stack = shown.map((p, k) => {
+      const h = Math.max(1.5, (p.value / max) * (base - top))
+      const isTop = k === shown.length - 1
+      const part = isTop ? column(x - w / 2, y, w, h, p.color) : `<rect x="${n2(x - w / 2)}" y="${n2(y - h)}" width="${n2(w)}" height="${n2(Math.max(0.5, h - 1.5))}" transform="translate(0 1.5)" fill="${p.color}"/>`
+      y -= h
+
+      return part
+    })
+
+    return stack.join('') + (shown.length > 0 ? label(x, y - 5, d.total, 'middle', i === days.length - 1) : '') + label(x, base + 16, d.name, 'middle', i === days.length - 1)
+  })
+
+  return chartSvg(width, 116, `<rect y="${base}" width="${width}" height="1" fill-opacity=".5"/>${body.join('')}`)
+}
+
+/** Un point par jour mesuré, et la valeur retenue en pointillés ; l'échelle va du plus bas au plus haut. */
+const dotsSvg = (width: number, values: (number | null)[], now: number, unit: (v: number) => string, ends: [string, string]): Drawing => {
+  const known = values.filter((v): v is number => v !== null)
+  const [lo, hi] = [Math.min(...known, now), Math.max(...known, now)]
+  const [top, base, left] = [8, 66, 44]
+  const y = (v: number) => (hi > lo ? base - ((v - lo) / (hi - lo)) * (base - top) : (top + base) / 2)
+  const x = (i: number) => left + 8 + (values.length > 1 ? (i / (values.length - 1)) * (width - left - 16) : 0)
+  const dots = values.map((v, i) => (v === null ? '' : `<circle cx="${n2(x(i))}" cy="${n2(y(v))}" r="4" fill="${CLAY}"/>`))
+  const scale = hi > lo ? label(left - 6, top + 4, unit(hi), 'end') + label(left - 6, base + 4, unit(lo), 'end') : label(left - 6, y(now) + 4, unit(now), 'end')
+
+  return chartSvg(
+    width,
+    90,
+    `<path d="M${left} ${n2(y(now))}H${width}" stroke="${AXIS}" stroke-width="1.5" stroke-dasharray="6 4"/>${dots.join('')}${scale}${label(left + 4, 86, ends[0], 'start')}${label(width, 86, ends[1], 'end')}`,
+  )
+}
+
 // Prix d'un token de chaque type, en « tokens d'entrée » : les rapports de prix publics de l'API,
 // les mêmes que dans claude-usage-tracker (web/js/charts.js). La pondération réelle du quota n'est pas publiée.
 const PRICE = { input: 1, write5: 1.25, write1: 2, read: 0.1, output: 5 }
@@ -413,28 +596,6 @@ const costs = (t: Tokens) => {
   const uncached = (t.input + t.cacheRead + t.cacheWrite) * PRICE.input + t.output * PRICE.output
 
   return { ...parts, total, saving: uncached > 0 ? 100 * (1 - total / uncached) : null }
-}
-
-/**
- * Une barre d'erreur en texte, sur `span` cases de 0 à `top` : ├ borne basse, ● estimation, ┤ borne haute ;
- * un haut non borné finit en ┄ jusqu'au bord.
- */
-const whisker = (r: Rate, top: number, span: number): string => {
-  const at = (v: number) => Math.max(0, Math.min(span - 1, Math.round((v / top) * (span - 1))))
-  const lo = at(r.lo)
-  const mid = at(r.usd)
-  const open = !Number.isFinite(r.hi)
-  const hi = open ? span - 1 : at(r.hi)
-  const cells: string[] = Array.from({ length: span }, (_, i) => (i < lo || i > hi ? ' ' : open && i > mid ? '┄' : '─'))
-  cells[lo] = '├'
-
-  if (!open) {
-    cells[hi] = '┤'
-  }
-
-  cells[mid] = '●'
-
-  return cells.join('')
 }
 
 const SPARKS = '▁▂▃▄▅▆▇█'
@@ -491,12 +652,6 @@ const LATEST: Record<string, string> = {
 }
 const familyOf = (id: string): string => FAMILIES.find(f => id.includes(f)) ?? 'other'
 
-const modelName = (id: string): string => {
-  const m = /claude-(\w+)-(\d+)(?:-(\d+))?/.exec(id)
-
-  return m && m[1] ? `${m[1][0]?.toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : id
-}
-
 /** Les compteurs d'un modèle dans `tokens.days[].models` : [entrée, sortie, lecture, écriture, messages, réflexion, écriture 1 h]. */
 const usd = (id: string, v: unknown): number => {
   const p = PRICES[id] ?? PRICES[LATEST[familyOf(id)] ?? '']
@@ -524,197 +679,21 @@ const byFamily = (models: Record<string, unknown>) => {
   return out
 }
 
-/** Les familles que l'ajustement sépare. */
-const FITTED: Family[] = ['opus', 'sonnet', 'fable', 'haiku']
-
-/** Inverse d'une petite matrice carrée (Gauss-Jordan, pivot partiel) ; null si elle est singulière. */
-const invert = (M: number[][]): number[][] | null => {
-  const n = M.length
-  const A = M.map((row, i) => [...row, ...row.map((_, j) => (i === j ? 1 : 0))])
-
-  for (let c = 0; c < n; c += 1) {
-    let p = c
-
-    for (let r = c + 1; r < n; r += 1) {
-      if (Math.abs(A[r]![c]!) > Math.abs(A[p]![c]!)) {
-        p = r
-      }
-    }
-
-    if (Math.abs(A[p]![c]!) < 1e-12) {
-      return null
-    }
-
-    ;[A[c], A[p]] = [A[p]!, A[c]!]
-    const d = A[c]![c]!
-    A[c] = A[c]!.map(v => v / d)
-
-    for (let r = 0; r < n; r += 1) {
-      if (r !== c) {
-        const k = A[r]![c]!
-        A[r] = A[r]!.map((v, j) => v - k * A[c]![j]!)
-      }
-    }
-  }
-
-  return A.map(row => row.slice(n))
-}
-
-/** t de Student bilatéral à 95 %, selon les degrés de liberté. */
-const T95 = [12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23, 2.2, 2.18, 2.16, 2.14, 2.13, 2.12, 2.11, 2.1, 2.09, 2.09]
-const t95 = (dof: number) => (dof < 1 ? Infinity : (T95[dof - 1] ?? 1.96 + 2.4 / dof))
-
-/**
- * Chaque jour donne une équation : points = somme, sur Opus, Sonnet, Fable et Haiku, de $ / ($ par point).
- * Les points sont ceux de Claude Code quand la répartition par produit existe, sinon ceux de la semaine entière,
- * qui comptent aussi Cowork et les chats : ceux-là ne font qu'ajouter des points, donc les jours qui en ont nettement
- * plus que prévu sont écartés et le calcul est refait. Jours sous 3 points écartés aussi.
- * Pendant une promotion (« usage ×2 »), un point paie plus de travail : le tracker (1.2.0) donne aussi les points
- * ramenés au tarif normal (`d7_base`, `d7_code_base`), et marque les jours d'un ancien forfait (`old_plan`), écartés.
- * Les valeurs obtenues sont donc hors promotion ; `atRate` les remet au taux du moment pour l'affichage.
- * Moindres carrés pondérés (poids 1 / points) ; l'intervalle est celui à 95 % de l'ajustement (t de Student).
- */
+/** Le coût au prix de l'API des 7 derniers jours (UTC). La valeur d'un point de quota se lit sur le site du tracker. */
 const toApi = (d: any, now: number): Api => {
-  const cc = new Map<string, number>()
-
-  for (const r of Array.isArray(d.breakdown?.rows) ? d.breakdown.rows : []) {
-    if (r?.key === 'claude_code' && Array.isArray(r.days)) {
-      for (const x of r.days) {
-        const pts = num(x?.pts)
-
-        if (typeof x?.day === 'string' && pts !== null) {
-          cc.set(x.day, pts)
-        }
-      }
-    }
-  }
-
   const all: any[] = Array.isArray(d.tokens?.days) ? d.tokens.days : []
-  const since = new Date(now - 6 * 24 * 3600_000).toISOString().slice(0, 10)
-  const week = new Map<string, number>()
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(now - (6 - i) * 24 * 3600_000).toISOString().slice(0, 10)
 
-  for (const x of all.filter(x => typeof x?.day === 'string' && x.day >= since)) {
-    for (const [id, v] of Object.entries(x?.models ?? {})) {
-      week.set(id, (week.get(id) ?? 0) + usd(id, v))
-    }
-  }
-
-  const rows: { pts: number; x: number[]; total: number }[] = []
-
-  for (const x of all) {
-    const d7 = num(x?.d7)
-    const base = num(x?.d7_base)
-    const code = num(x?.d7_code)
-    const shown = code ?? cc.get(x?.day) ?? d7
-    const factor = d7 !== null && d7 > 0 && base !== null && base > 0 ? base / d7 : 1
-    const pts = shown === null ? null : code !== null ? (num(x?.d7_code_base) ?? shown * factor) : shown * factor
-    const c = byFamily(x?.models)
-    const total = c.total ?? 0
-
-    if (!x?.old_plan && shown !== null && shown >= 3 && pts !== null && total > 0 && (c.other ?? 0) <= total * 0.05) {
-      rows.push({ pts, x: FITTED.map(f => c[f] ?? 0), total })
-    }
-  }
-
-  // Une famille n'est mesurée que si elle a fait au moins un quart du coût d'une journée.
-  const has = FITTED.map((_, j) => j).filter(j => rows.some(r => (r.x[j] ?? 0) >= 0.25 * r.total))
-
-  const solve = (kept: typeof rows) => {
-    const M = has.map(() => has.map(() => 0))
-    const b = has.map(() => 0)
-
-    for (const r of kept) {
-      const w = 1 / r.pts
-      has.forEach((a, i) => {
-        b[i] = (b[i] ?? 0) + w * (r.x[a] ?? 0) * r.pts
-        has.forEach((c, j) => {
-          const row = M[i]!
-          row[j] = (row[j] ?? 0) + w * (r.x[a] ?? 0) * (r.x[c] ?? 0)
-        })
-      })
-    }
-
-    const inv = invert(M)
-
-    return inv ? { inv, coef: inv.map(row => row.reduce((s, v, j) => s + v * (b[j] ?? 0), 0)) } : null
-  }
-
-  const models = [...week.entries()]
-    .map(([id, v]) => ({ id, name: modelName(id), family: familyOf(id), usd: v }))
-    .filter(m => m.usd > 0)
-    .sort((a, b) => b.usd - a.usd)
-  const out: Api = {
-    week: { total: models.reduce((s, m) => s + m.usd, 0), models },
-    rates: { opus: null, sonnet: null, fable: null, haiku: null },
-    why: { opus: 'usage', sonnet: 'usage', fable: 'usage', haiku: 'usage' },
-    kept: 0,
-    days: rows.length,
-  }
-
-  if (has.length === 0 || rows.length <= has.length) {
-    return out
-  }
-
-  let kept = rows
-  let fit = solve(kept)
-  const fitted = (r: (typeof rows)[number]) =>
-    fit ? has.reduce((s, j, i) => s + (fit!.coef[i] ?? 0) * (r.x[j] ?? 0), 0) : 0
-
-  for (let i = 0; i < 5 && fit; i += 1) {
-    const next = rows.filter(r => {
-      const p = fitted(r)
-
-      return p > 0 && (r.pts - p) / p < 0.6
-    })
-
-    if (next.length === kept.length || next.length <= has.length) {
-      break
-    }
-
-    kept = next
-    fit = solve(kept)
-  }
-
-  if (!fit) {
-    return out
-  }
-
-  const { coef, inv } = fit
-  const dof = kept.length - has.length
-  const s2 = dof > 0 ? kept.reduce((s, r) => s + (r.pts - fitted(r)) ** 2 / r.pts, 0) / dof : NaN
-
-  has.forEach((a, i) => {
-    const f = FITTED[a]!
-    const c = coef[i] ?? 0
-
-    if (!(c > 0)) {
-      out.why[f] = 'fit'
-
-      return
-    }
-
-    const se = Math.sqrt(s2 * (inv[i]?.[i] ?? NaN))
-    const t = t95(dof)
-    // Points par $ : c ± t·se, retournés en $ par point (l'intervalle n'est donc pas symétrique).
-    out.rates[f] = {
-      usd: 1 / c,
-      lo: Number.isFinite(se) ? 1 / (c + t * se) : 0,
-      hi: Number.isFinite(se) && c - t * se > 0 ? 1 / (c - t * se) : Infinity,
-      days: kept.filter(r => (r.x[a] ?? 0) >= 0.25 * r.total).length,
-    }
-    delete out.why[f]
+    return { day, usd: byFamily(all.find(x => x?.day === day)?.models ?? {}) }
   })
 
-  return { ...out, kept: kept.length }
+  return { total: days.reduce((s, x) => s + (x.usd.total ?? 0), 0), days }
 }
 
 /** La promotion du dernier relevé si elle court encore (`now` en ms), sinon null. */
 const promoAt = (p: Promo | null, now: number): Promo | null =>
   p !== null && Date.parse(p.start) <= now && now < Date.parse(p.end) ? p : null
-
-/** Une valeur mesurée hors promotion, au taux du moment. */
-const atRate = (r: Rate | null, mult: number): Rate | null =>
-  r === null ? null : { ...r, usd: r.usd * mult, lo: r.lo * mult, hi: r.hi * mult }
 
 const toPromo = (p: any): Promo | null =>
   p && typeof p.start === 'string' && typeof p.end === 'string' && (num(p.mult) ?? 0) > 1
@@ -734,16 +713,9 @@ const toTracker = (text: string, now: number): Tracker => {
     // Un forfait sans limite de 5 h : ni ratio, ni fenêtres restantes, ni usage par heure.
     ratio: hasFive ? num(d.ratio_estimate) : null,
     promo: toPromo(d.promo),
-    ratioDaily: daily.map((r: any) => num(r?.ratio) ?? 0).slice(-21),
-    cacheHit: num(week?.cache_hit),
-    messages: num(week?.messages),
-    tokensPerPct: num(week?.tokens_per_pct),
+    // Un jour sans mesure reste un trou : le tracer à 0 inventerait un creux.
+    ratioDaily: daily.map((r: any) => ({ day: String(r?.day ?? ''), ratio: num(r?.ratio) })).slice(-21),
     tokens: week ? toTokens(week) : null,
-    thinking: num(week?.thinking),
-    subShare: num(week?.sub_share),
-    days: (Array.isArray(d.tokens?.days) ? (d.tokens.days as unknown[]) : [])
-      .slice(-7)
-      .map((x: any) => ({ day: String(x?.day ?? ''), tokens: toTokens(x), points: num(x?.d7) })),
     tokenExpiresAt: typeof d.token_expires_at === 'string' ? d.token_expires_at : null,
     api: toApi(d, now),
     products: rows
@@ -765,6 +737,7 @@ const toTracker = (text: string, now: number): Tracker => {
 // 3. un dossier claude-usage-tracker rangé à côté de celui du mod (copie de développement).
 // Un plugin installé par une marketplace est copié dans le cache de Claude Code : seuls 1 et 2 le trouvent.
 const TRACKER_URL = 'http://127.0.0.1:8765/data/latest.json'
+const SITE_URL = 'http://127.0.0.1:8765/web/index.html'
 const DIR_KEY = 'trackerDir'
 
 /** Les fichiers à essayer pour un dossier donné : la racine du tracker, son dossier app, ou le fichier lui-même. */
@@ -851,6 +824,39 @@ const setVariant = async ($: EngineInterface, to: Variant): Promise<void> => {
   } catch {
     // Le choix vaut au moins pour cette session.
   }
+}
+
+/**
+ * Ouvre le site du tracker dans le navigateur. Un `Link` ne suffit pas : hors du terminal, seul `https:` est cliquable.
+ * Une commande par système (Linux, macOS, Windows) : la première qui existe gagne.
+ */
+const openSite = async ($: EngineInterface): Promise<void> => {
+  const { t } = LOCALES[await read($, lang)]
+
+  try {
+    if (!(await $.http.fetch(TRACKER_URL)).ok) {
+      throw new Error('down')
+    }
+  } catch {
+    $.ui.toast(t.siteDown(SITE_URL))
+
+    return
+  }
+
+  for (const argv of [['xdg-open', SITE_URL], ['open', SITE_URL], ['explorer.exe', SITE_URL]]) {
+    try {
+      const { exitCode } = await $.process.run(argv)
+
+      // explorer.exe rend 1 même quand il a ouvert la page.
+      if (exitCode === 0 || argv[0] === 'explorer.exe') {
+        return
+      }
+    } catch {
+      // Commande absente : la suivante.
+    }
+  }
+
+  $.ui.toast(t.siteCopied(SITE_URL))
 }
 
 const isLang = (v: unknown): v is Lang => (LANGS as unknown[]).includes(v)
@@ -1086,14 +1092,14 @@ export const register: Register = on => {
 
       if (!isMini && mark !== null) {
         parts.push(
-          <Text color={over ? BAD : SAGE} mono>
+          <Text color={over ? OVER : UNDER} mono>
             {`  ${`${over ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${unit} ${t.margin}`}
           </Text>,
         )
       }
 
       if (which === 'detail' && eta !== null) {
-        parts.push(<Text color={BAD} mono>{`  ${t.fullIn(shortDuration(eta))}`}</Text>)
+        parts.push(<Text color={OVER} mono>{`  ${t.fullIn(shortDuration(eta))}`}</Text>)
       }
 
       return <Text wrap="truncate-end">{parts}</Text>
@@ -1189,7 +1195,7 @@ export const register: Register = on => {
         const age = data.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
         const cost = data.tokens ? costs(data.tokens) : null
         const parts = [
-          data.api.week.total > 0 ? t.apiWeek(money(data.api.week.total)) : '',
+          data.api.total > 0 ? t.apiWeek(money(data.api.total)) : '',
           cost && cost.saving !== null ? t.cacheSaving(pct(Math.round(cost.saving))) : '',
           top ? `${top.name} ${pct(Math.round(top.pct))}` : '',
           Number.isFinite(age) ? t.readAgo(duration(age)) : '',
@@ -1202,7 +1208,7 @@ export const register: Register = on => {
         )
 
         if (data.error) {
-          extras.push(<Text color={BAD}>{t.trackerLine(data.error)}</Text>)
+          extras.push(<Text color={OVER}>{t.trackerLine(data.error)}</Text>)
         }
       }
     }
@@ -1277,12 +1283,14 @@ export const register: Register = on => {
       now = toLevels(usage.context, usage.rateLimits)
     }
 
-    const time = await $.clock.now()
+    // À la minute près : le panneau est redessiné à chaque défilement, et une image dont la source change est rechargée.
+    const time = Math.floor((await $.clock.now()) / 60_000) * 60_000
     const { Box, Button, Text } = $.ui.resolve(e)
     const currentLang = await read($, lang)
-    const { t, decimal, pct, money, count, duration, resetClock, until, times, sourceName } = LOCALES[currentLang]
+    const { t, decimal, pct, money, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
+    const isText = e.surface === 'terminal'
+    const clicks = await read($, siteClicks)
     const wide = Math.max(10, Math.min(30, e.props.bodyColumns - 20))
-    const narrow = Math.max(8, Math.min(22, e.props.bodyColumns - 34))
 
     // Une barre en blocs fins (8 crans par case, de gauche à droite). Elle se raccourcit pour laisser
     // la place au chiffre qui la suit : le chiffre reste lisible même dans un panneau étroit.
@@ -1293,7 +1301,7 @@ export const register: Register = on => {
 
       return (
         <Text wrap="truncate-end">
-          <Text color={color} bold mono>
+          <Text bold mono>
             {label.padEnd(12)}
           </Text>
           {runs.map(r => (
@@ -1306,287 +1314,292 @@ export const register: Register = on => {
       )
     }
 
+    /** Jeton expiré (ou dans moins d'une heure) : une seule ligne, qui dit quoi faire. Sinon, l'erreur du tracker. */
+    const alerts = () => {
+      const expiry = data?.tokenExpiresAt ? Date.parse(data.tokenExpiresAt) - time : NaN
+      const text =
+        Number.isFinite(expiry) && expiry < 3600_000
+          ? expiry <= 0
+            ? t.tokenExpired
+            : t.tokenExpires(duration(expiry))
+          : data?.error
+            ? `${t.trackerError}${data.error}`
+            : ''
+
+      return text === ''
+        ? []
+        : [
+            <Box marginBottom={1}>
+              <Text color={OVER} wrap="wrap">
+                {text}
+              </Text>
+            </Box>,
+          ]
+    }
+
     const title = (text: string) => (
       <Box marginTop={1}>
         <Text bold>{text}</Text>
       </Box>
     )
 
-    const dim = (parts: string[]) => (
-      <Text dimColor wrap="wrap">
-        {parts.filter(p => p !== '').join(' · ')}
-      </Text>
+    // Largeur des graphiques : celle du panneau, à peu près (une colonne fait environ 7 px).
+    const chartWidth = Math.round(Math.max(230, Math.min(560, (e.props.bodyColumns - 2) * 7.2)))
+
+    /** Un graphique sous son titre, le chiffre à retenir en face. Un terminal, qui ne dessine pas d'image, garde `plain`. */
+    const chart = (name: string, figure: string, svg: Drawing, plain: string, color: string) => {
+      const drawing = () => {
+        if (e.surface === 'terminal') {
+          return <Text color={color} mono wrap="truncate-end">{plain}</Text>
+        }
+
+        const { Svg } = $.ui.resolve(e)
+
+        // Taille annoncée : sans elle, l'image fait 0 px le temps de se charger, et le panneau remonte tout seul.
+        return <Svg source={svg.source} width={svg.width} height={svg.height} alt={figure === '' ? name : `${name} : ${figure}`} />
+      }
+
+      rows.push(
+        <Box flexDirection="column" marginTop={1}>
+          <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
+            <Text bold>{name}</Text>
+            <Text bold>{figure}</Text>
+          </Box>
+          {drawing()}
+        </Box>,
+      )
+    }
+
+    const legend = (parts: { name: string; color: string; value: string }[]) => (
+      <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+        {parts.map(p => (
+          <Text>
+            <Text color={p.color}>■ </Text>
+            <Text dimColor>{p.name} </Text>
+            <Text>{p.value}</Text>
+          </Text>
+        ))}
+      </Box>
     )
 
-    // Sous une barre de quota : le reset, l'écart au rythme et, au-dessus du rythme, l'heure du plein.
-    const quota = (label: string, color: string, w: Window, span: number, unit: string, withDate: boolean) => {
-      const used = clamp(w.percentUsed)
-      const left = until(w.resetsAt, time)
-      const at = resetClock(w.resetsAt, withDate)
-      const mark = pace(w, span, time)
-      const eta = fullIn(w, span, time)
-      rows.push(level(label, color, w.percentUsed, pct(used, unit), wide, true, mark))
+    // Les mêmes colonnes que la bande : nom, utilisé, heure du reset (temps restant), écart au rythme, arrivée au reset.
+    const quotas = [
+      ...(now.fiveHour ? [{ name: t.fiveHour, color: BLUE, w: now.fiveHour, span: FIVE_HOURS, unit: '%⁵', withDay: false }] : []),
+      ...(now.sevenDay ? [{ name: t.week, color: CLAY, w: now.sevenDay, span: SEVEN_DAYS, unit: '%⁷', withDay: true }] : []),
+    ].map(q => {
+      const ms = q.w.resetsAt ? Date.parse(q.w.resetsAt) - time : NaN
+      const isLive = q.w.resetsAt !== undefined && Number.isFinite(ms) && ms > 0
+
+      return { ...q, at: isLive ? shortClock(q.w.resetsAt ?? '', q.withDay) : '', left: isLive ? `(${shortDuration(ms)})` : '' }
+    })
+    const atWidth = Math.max(0, ...quotas.map(q => q.at.length))
+    const leftWidth = Math.max(0, ...quotas.map(q => q.left.length))
+
+    const quota = (q: (typeof quotas)[number]) => {
+      const used = clamp(q.w.percentUsed)
+      const mark = pace(q.w, q.span, time)
+      const end = endAt(q.w, q.span, time)
+      const isOver = mark !== null && used > mark
+      const gap = used >= 100 ? t.full : mark === null ? '' : `${`${isOver ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${q.unit}${e.props.bodyColumns < 46 ? '' : ` ${t.margin}`}`
+      const isNarrow = e.props.bodyColumns < 52
+
       rows.push(
-        <Text wrap="wrap">
-          <Text dimColor>{left ? `${t.resetIn(left)}${at ? ` · ${at}` : ''}` : t.resetUnknown}</Text>
-          {mark === null ? null : (
-            <Text color={used > mark ? BAD : SAGE}>
-              {' · '}
-              {used > mark ? t.overPace(pct(used - mark, unit)) : t.underPace(pct(mark - used, unit))}
-            </Text>
+        <Text wrap="truncate-end">
+          <Text color={q.color}>■ </Text>
+          <Text bold mono>{`${q.name.padEnd(isNarrow ? 8 : 9)}${String(used).padStart(3)}${q.unit}`}</Text>
+          <Text dimColor mono>{`  ${q.at.padStart(atWidth)}${isNarrow ? '' : ` ${q.left.padEnd(leftWidth)}`}`}</Text>
+          <Text color={used >= 100 || isOver ? OVER : UNDER} mono>{`  ${gap}`}</Text>
+          {end === null || used >= 100 || e.props.bodyColumns < 64 ? null : (
+            <Text dimColor mono>{`  → ${Math.round(end)}${q.unit}`}</Text>
           )}
-          {eta === null ? null : <Text color={BAD}>{` · ${t.fullIn(duration(eta))}`}</Text>}
         </Text>,
       )
     }
 
-    const rows = [<Text bold>{t.quota}</Text>]
+    // Ce qui empêche les chiffres d'être à jour passe en premier : en bas d'un long panneau, personne ne le voit.
+    const rows = [...alerts()]
 
-    if (now.fiveHour) {
-      quota(t.fiveHour, BLUE, now.fiveHour, FIVE_HOURS, '%⁵', false)
+    if (now.fiveHour === null && now.sevenDay === null && now.contextPercent === null) {
+      rows.push(<Text dimColor wrap="wrap">{t.noQuota}</Text>)
     }
 
-    if (now.sevenDay) {
-      quota(t.week, CLAY, now.sevenDay, SEVEN_DAYS, '%⁷', true)
+    // L'anneau du tracker, partout où une image peut se dessiner (pas dans un terminal : les barres y restent).
+    const hasRing = e.surface !== 'terminal' && (now.fiveHour !== null || now.sevenDay !== null)
+
+    if (e.surface !== 'terminal' && hasRing) {
+      const { Svg } = $.ui.resolve(e)
+      const { fiveHour, sevenDay } = now
+      const ring = (w: Window, span: number, color: string, isInner: boolean, marks: number[]): Ring => ({
+        r: isInner ? 82 : 114,
+        width: 16,
+        used: w.percentUsed,
+        pace: pace(w, span, time),
+        end: endAt(w, span, time),
+        color,
+        isInner,
+        marks,
+      })
+      const seventh = [1, 2, 3, 4, 5, 6].map(d => (d * 100) / 7)
+      const rings = [
+        ...(sevenDay ? [ring(sevenDay, SEVEN_DAYS, CLAY, false, seventh)] : []),
+        ...(fiveHour ? [ring(fiveHour, FIVE_HOURS, BLUE, sevenDay !== null, [20, 40, 60, 80])] : []),
+      ]
+      const figures = [
+        ...(fiveHour ? [{ text: `${clamp(fiveHour.percentUsed)}%`, color: BLUE }] : []),
+        ...(sevenDay ? [{ text: `${clamp(sevenDay.percentUsed)}%`, color: CLAY }] : []),
+      ].map((f, i, all) => ({ ...f, y: all.length === 1 ? RING.y + 12 : RING.y - 8 + i * 40 }))
+      const said = [
+        ...(sevenDay ? [`${t.week} ${pct(clamp(sevenDay.percentUsed))}`] : []),
+        ...(fiveHour ? [`${t.fiveHour} ${pct(clamp(fiveHour.percentUsed))}`] : []),
+      ]
+
+      rows.push(
+        <Box flexDirection="row" justifyContent="center" marginBottom={1}>
+          <Svg source={ringSvg(rings, figures)} alt={t.ringAlt(said.join(', '))} width={300} height={ringHeight(rings)} />
+        </Box>,
+      )
+    }
+
+    // Dans un terminal, sans anneau, chaque quota garde sa barre.
+    for (const q of quotas) {
+      if (isText) {
+        rows.push(level(q.name, q.color, q.w.percentUsed, pct(clamp(q.w.percentUsed), q.unit), wide, true, pace(q.w, q.span, time)))
+      }
+
+      quota(q)
     }
 
     if (now.contextPercent !== null) {
-      rows.push(level(t.context, VIOLET, now.contextPercent, pct(clamp(now.contextPercent)), wide, true))
+      const used = clamp(now.contextPercent)
+      const cells = Math.max(6, Math.min(24, e.props.bodyColumns - 22))
+      const { full, empty } = blocks(used, cells)
+      const color = used >= HIGH ? BAD : VIOLET
+      const name = (
+        <Text wrap="truncate-end">
+          <Text color={VIOLET}>■ </Text>
+          <Text bold mono>{`${t.context.padEnd(e.props.bodyColumns < 52 ? 8 : 9)}${String(used).padStart(3)}%   `}</Text>
+          {isText ? <Text color={color} mono>{full}</Text> : null}
+          {isText ? <Text color={TRACK} mono>{empty}</Text> : null}
+        </Text>
+      )
+
+      if (e.surface === 'terminal') {
+        rows.push(name)
+      } else {
+        const { Svg } = $.ui.resolve(e)
+        const bar = levelSvg(cells * 8, used, color)
+        rows.push(
+          <Box flexDirection="row" alignItems="center">
+            {name}
+            <Svg source={bar.source} width={bar.width} height={bar.height} alt={`${t.context} : ${pct(used)}`} />
+          </Box>,
+        )
+      }
+    }
+
+    const promo = promoAt(data?.promo ?? null, time)
+
+    if (promo) {
+      rows.push(<Text color={VIOLET} bold>{t.promo(String(promo.mult), resetClock(promo.end, true))}</Text>)
     }
 
     if (data === null) {
       rows.push(title('claude-usage-tracker'))
       rows.push(<Text dimColor>{t.noTrackerPane}</Text>)
     } else {
-      if (data.ratio !== null && data.ratio > 0 && now.sevenDay) {
-        const windows = (100 - now.sevenDay.percentUsed) / data.ratio
-        rows.push(title(t.budget))
-        rows.push(
-          <Text wrap="wrap">
-            ≈ <Text bold>{decimal(windows)}</Text> {t.windowsLeft}
-          </Text>,
-        )
-        rows.push(dim([t.oneWindow(pct(decimal(data.ratio, 2), '%⁷'))]))
+      const left = windowsLeft(data, now.sevenDay)
 
-        if (data.ratioDaily.length > 1) {
-          rows.push(
-            <Text wrap="truncate-end">
-              <Text color={CLAY} mono>
-                {spark(data.ratioDaily)}
-              </Text>
-              <Text dimColor> {t.ratioPerDay}</Text>
-            </Text>,
-          )
-        }
+      if (left !== null && data.ratio !== null) {
+        const all = 100 / data.ratio
+        chart(t.windows, `≈ ${decimal(left)}`, pipsSvg(chartWidth, left, all), '■'.repeat(Math.round(left)) + '□'.repeat(Math.max(0, Math.round(all) - Math.round(left))), CLAY)
       }
 
       if (data.products.length > 0) {
-        rows.push(title(t.breakdown))
-
-        for (const p of data.products) {
-          rows.push(level(p.name.slice(0, 11), CLAY, p.pct, pct(Math.round(p.pct))))
-        }
-      }
-
-      if (data.tokens) {
-        const tok = data.tokens
-        const c = costs(tok)
-        const share = (n: number) => (c.total > 0 ? (n / c.total) * 100 : 0)
-        const line = (label: string, color: string, n: number, cost: number) =>
-          level(label, color, share(cost), `${pct(Math.round(share(cost)))} · ${times(n, cost)} · ${count(n)}`, narrow)
-
-        rows.push(title(t.tokenCost))
-        rows.push(<Text dimColor>{t.tokenCostNote}</Text>)
-        rows.push(line(t.input, BLUE, tok.input, c.input))
-        rows.push(line(t.cacheWrite, VIOLET, tok.cacheWrite, c.write))
-        rows.push(line(t.cacheRead, SAGE, tok.cacheRead, c.read))
-        rows.push(line(t.output, CLAY, tok.output, c.output))
-        rows.push(
-          dim([
-            c.saving === null ? '' : t.saving(pct(Math.round(c.saving))),
-            data.cacheHit === null ? '' : t.cacheHit(pct(decimal(data.cacheHit))),
-            data.thinking !== null && tok.output > 0 ? t.thinking(pct(Math.round((data.thinking / tok.output) * 100))) : '',
-            data.subShare === null ? '' : t.subagents(pct(Math.round(data.subShare))),
-          ]),
-        )
-        rows.push(
-          dim([
-            data.messages === null ? '' : t.messages(data.messages),
-            data.tokensPerPct === null ? '' : t.tokensPerPoint(count(data.tokensPerPct)),
-          ]),
-        )
-      }
-
-      if (data.days.length > 1) {
-        const perDay = data.days.map(d => costs(d.tokens).total)
-        const last = data.days[data.days.length - 1]
-        const isToday = last?.day === new Date(time).toISOString().slice(0, 10)
-        rows.push(title(t.costPerDay(data.days.length)))
-        rows.push(
-          <Text color={CLAY} mono>
-            {spark(perDay)}
-          </Text>,
-        )
-
-        if (last) {
-          rows.push(
-            dim([
-              t.inputEquivalent(isToday ? t.today : last.day, count(perDay[perDay.length - 1] ?? 0)),
-              last.points === null ? '' : pct(decimal(last.points, 0), '%⁷'),
-            ]),
-          )
-        }
+        // Trois produits au plus, puis « Autres » en gris : au-delà, les couleurs ne se distinguent plus.
+        const rest = data.products.slice(3)
+        const parts = [
+          ...data.products.slice(0, 3).map((p, i) => ({ name: p.name, value: p.pct, color: [CLAY, BLUE, SAGE][i] ?? MUTED })),
+          ...(rest.length > 0 ? [{ name: t.others, value: rest.reduce((s, p) => s + p.pct, 0), color: AXIS }] : []),
+        ]
+        chart(t.breakdown, '', shareSvg(chartWidth, parts), '', CLAY)
+        rows.push(legend(parts.map(p => ({ name: p.name, color: p.color, value: pct(Math.round(p.value)) }))))
       }
 
       const day = lastDay(data.hourly, time)
 
       if (day.some(v => v > 0)) {
-        rows.push(title(t.perHour))
-        rows.push(
-          <Text color={BLUE} mono>
-            {spark(day)}
-          </Text>,
+        const peak = pct(Math.round(Math.max(...day)), '%⁵')
+        const hourOf = (i: number) => `${new Date(time - (23 - i) * 3600_000).getHours()}${currentLang === 'fr' ? ' h' : 'h'}`
+        chart(t.perHour, '', hoursSvg(chartWidth, day, hourOf, peak), spark(day), BLUE)
+      }
+
+      if (data.api.total > 0) {
+        const families = FAMILY_ORDER.map(f => ({ f, usd: data.api.days.reduce((s, d) => s + (d.usd[f] ?? 0), 0) })).filter(x => x.usd > 0)
+        const initial = (d: string) =>
+          new Intl.DateTimeFormat(currentLang === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace('.', '')
+        chart(
+          t.costPerDay,
+          money(data.api.total),
+          daysSvg(
+            chartWidth,
+            data.api.days.map(d => ({
+              name: initial(d.day),
+              total: money(Math.round(d.usd.total ?? 0)).replace(/[.,]\d+/, ''),
+              parts: families.map(x => ({ value: d.usd[x.f] ?? 0, color: FAMILY_COLOR[x.f] ?? AXIS })),
+            })),
+          ),
+          spark(data.api.days.map(d => d.usd.total ?? 0)),
+          CLAY,
         )
-        rows.push(<Text dimColor>{t.peak(pct(Math.round(Math.max(...day)), '%⁵'))}</Text>)
-      }
-
-      const api = data.api
-
-      if (api.week.total > 0 || Object.values(api.rates).some(Boolean)) {
-        rows.push(title(t.apiCost))
-
-        if (api.week.total > 0) {
-          rows.push(
-            <Text>
-              {t.last7}<Text bold>{money(api.week.total)}</Text>
-            </Text>,
-          )
-
-          for (const m of api.week.models) {
-            rows.push(
-              level(m.name, FAMILY_COLOR[m.family] ?? MUTED, (m.usd / api.week.total) * 100, money(m.usd), narrow),
-            )
-          }
-        }
-
-        const NAME: Record<Family, string> = { opus: 'Opus', sonnet: 'Sonnet', fable: 'Fable', haiku: 'Haiku' }
-        const promo = promoAt(data.promo, time)
-        const mult = promo?.mult ?? 1
-        const fams = FITTED.map(f => [NAME[f], FAMILY_COLOR[f] ?? MUTED, atRate(api.rates[f], mult), api.why[f]] as const)
-
-        if (fams.some(([, , r]) => r)) {
-          // Une échelle commune aux barres d'erreur : de 0 au plus haut des bornes finies.
-          const top = Math.max(
-            ...fams.flatMap(([, , r]) => (r ? [r.usd, Number.isFinite(r.hi) ? r.hi : r.usd * 2] : [])),
-            0.01,
-          )
-          const span = Math.max(12, Math.min(26, e.props.bodyColumns - 36))
-
-          if (promo) {
-            rows.push(
-              <Text color={VIOLET} wrap="wrap">
-                {t.promo(String(mult), resetClock(promo.end, true))}
-              </Text>,
-            )
-          }
-
-          rows.push(<Text dimColor>{t.pointValue}</Text>)
-
-          for (const [label, color, r, why] of fams) {
-            if (!r) {
-              rows.push(
-                <Text wrap="truncate-end">
-                  <Text color={color} bold mono>
-                    {label.padEnd(12)}
-                  </Text>
-                  <Text dimColor>{t.why[why ?? 'usage']}</Text>
-                </Text>,
-              )
-            } else {
-              rows.push(
-                <Text wrap="truncate-end">
-                  <Text color={color} bold mono>
-                    {label.padEnd(12)}
-                  </Text>
-                  <Text color={color} mono>
-                    {whisker(r, top * 1.05, span)}
-                  </Text>
-                  <Text bold> {money(r.usd)}/%⁷</Text>
-                  <Text dimColor>
-                    {' '}
-                    {money(r.lo)} – {money(r.hi)} · {pct(r.days, t.dayUnit)}{r.days < 3 ? ' ⚠' : ''}
-                  </Text>
-                </Text>,
-              )
-            }
-          }
-
-          const hasFive = now.fiveHour !== null && data.ratio !== null
-          rows.push(<Text dimColor>{t.remaining(hasFive)}</Text>)
-          const left5 =
-            now.fiveHour && data.ratio !== null ? ((100 - now.fiveHour.percentUsed) / 100) * data.ratio : null
-          const left7 = now.sevenDay ? 100 - now.sevenDay.percentUsed : null
-          const span$ = (r: Rate, pts: number | null) =>
-            pts === null ? '—' : `${money(r.usd * pts)} (${money(r.lo * pts)} – ${money(r.hi * pts)})`
-
-          for (const [label, color, r] of fams) {
-            if (r) {
-              rows.push(
-                <Text wrap="wrap">
-                  <Text color={color} bold mono>
-                    {label.padEnd(12)}
-                  </Text>
-                  {hasFive ? <Text>{span$(r, left5)}</Text> : null}
-                  {hasFive ? <Text dimColor> · </Text> : null}
-                  <Text>{span$(r, left7)}</Text>
-                </Text>,
-              )
-            }
-          }
-
-          rows.push(
-            dim([
-              t.fitted(api.kept, api.days),
-              t.priceNote,
-            ]),
-          )
-        }
-      }
-
-      const age = data.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
-      const expiry = data.tokenExpiresAt ? Date.parse(data.tokenExpiresAt) - time : NaN
-      rows.push(
-        <Box marginTop={1}>
-          <Text dimColor>
-            {Number.isFinite(age) ? t.readingAge(duration(age)) : t.readingUndated}
-            {data.source ? ` · ${sourceName(data.source)}` : ''}
-          </Text>
-        </Box>,
-      )
-
-      // Le tracker ne peut plus lire le quota une fois son jeton expiré : prévenir une heure avant.
-      if (Number.isFinite(expiry) && expiry < 3600_000) {
         rows.push(
-          <Text color={BAD} wrap="wrap">
-            {expiry <= 0
-              ? t.tokenExpired
-              : t.tokenExpires(duration(expiry))}
-          </Text>,
+          legend(families.map(x => ({ name: x.f === 'other' ? t.others : `${x.f[0]?.toUpperCase()}${x.f.slice(1)}`, color: FAMILY_COLOR[x.f] ?? AXIS, value: money(x.usd) }))),
         )
       }
 
-      if (data.error) {
-        rows.push(
-          <Text color={BAD} wrap="wrap">
-            {t.trackerError}{data.error}
-          </Text>,
+      const known = data.ratioDaily.filter(d => d.ratio !== null)
+
+      if (data.ratio !== null && known.length > 1) {
+        const date = (d: string | undefined) =>
+          d ? new Intl.DateTimeFormat(currentLang === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)) : ''
+        chart(
+          t.windowCost,
+          pct(decimal(data.ratio), '%⁷'),
+          dotsSvg(chartWidth, data.ratioDaily.map(d => d.ratio), data.ratio, v => pct(Math.round(v)), [date(data.ratioDaily[0]?.day), date(data.ratioDaily[data.ratioDaily.length - 1]?.day)]),
+          data.ratioDaily.map(d => (d.ratio === null ? ' ' : spark([d.ratio, Math.max(...known.map(k => k.ratio ?? 0))])[0])).join(''),
+          CLAY,
         )
       }
     }
 
+    const age = data?.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
+
     return (
       <Box flexDirection="column" paddingX={1}>
         {rows}
+        <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
+          {/* Un bouton cliqué garde le focus, et l'app maintient à l'écran ce qui a le focus : le panneau ne pouvait plus
+              défiler. L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre bouton, sans focus. */}
+          <Button
+            key={`site-${clicks}`}
+            label={t.openSite}
+            variant="primary"
+            onPress={async () => {
+              await update($, siteClicks, n => n + 1)
+              $.ui.invalidate('ui.render')
+              await openSite($)
+            }}
+          />
+          <Button
+            key="reload"
+            label={t.reload}
+            variant="secondary"
+            onPress={async () => {
+              await loadTracker($)
+              $.ui.invalidate('ui.render')
+            }}
+          />
+          {Number.isFinite(age) ? <Text dimColor>{t.readAgo(duration(age))}</Text> : null}
+        </Box>
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
           <Text dimColor>{t.band}</Text>
           {VARIANTS.map(v => (
@@ -1608,17 +1621,6 @@ export const register: Register = on => {
               onPress={() => setLang($, l)}
             />
           ))}
-        </Box>
-        <Box marginTop={1}>
-          <Button
-            key="reload"
-            label={t.reload}
-            variant="secondary"
-            onPress={async () => {
-              await loadTracker($)
-              $.ui.invalidate('ui.render')
-            }}
-          />
         </Box>
       </Box>
     )

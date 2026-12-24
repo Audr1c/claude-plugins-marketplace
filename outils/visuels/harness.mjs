@@ -8,7 +8,10 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 globalThis.h = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) })
 globalThis.Fragment = 'Fragment'
 
-const C = { Box: 'Box', Text: 'Text', Button: 'Button' }
+const C = { Box: 'Box', Text: 'Text', Button: 'Button', Svg: 'Svg' }
+
+// Theme keys follow the app's mode; any other colour is raw.
+const paint = c => (c === 'text' ? 'var(--fg)' : ['error', 'success', 'warning'].includes(c) ? `var(--${c})` : c)
 
 const toHtml = node => {
   if (node === null || node === undefined || node === false || node === true) return ''
@@ -19,7 +22,7 @@ const toHtml = node => {
   if (node.type === 'Fragment') return kids
   if (node.type === 'Text') {
     const st = []
-    if (p.color) st.push(`color:${p.color === 'text' ? 'var(--fg)' : p.color}`)
+    if (p.color) st.push(`color:${paint(p.color)}`)
     if (p.backgroundColor) st.push(`background:${p.backgroundColor}`)
     if (p.bold) st.push('font-weight:700')
     if (p.italic) st.push('font-style:italic')
@@ -29,6 +32,7 @@ const toHtml = node => {
     const cls = ['t', p.mono || glyphs ? 'mono' : '', p.wrap === 'truncate-end' ? 'trunc' : ''].filter(Boolean).join(' ')
     return `<span class="${cls}" style="${st.join(';')}">${kids}</span>`
   }
+  if (node.type === 'Svg') return `<img alt="${esc(p.alt)}" width="${p.width ?? ''}" height="${p.height ?? ''}" src="data:image/svg+xml;base64,${Buffer.from(p.source).toString('base64')}">`
   if (node.type === 'Button') {
     const label = p.label !== undefined ? esc(p.label) : kids
     return `<span class="btn${p.plain ? ' plain' : ''}${p.variant ? ' ' + p.variant : ''}">${label}</span>`
@@ -40,6 +44,7 @@ const toHtml = node => {
     if (p.rowGap) st.push(`row-gap:${u(p.rowGap)}`)
     if (p.gap) st.push(`gap:${u(p.gap)}`)
     if (p.marginTop) st.push(`margin-top:${p.marginTop * 1.2}em`)
+    if (p.marginBottom) st.push(`margin-bottom:${p.marginBottom * 1.2}em`)
     if (p.paddingX) st.push(`padding-left:${p.paddingX * 0.6}em;padding-right:${p.paddingX * 0.6}em`)
     if (p.paddingY) st.push(`padding-top:${u(p.paddingY)};padding-bottom:${u(p.paddingY)}`)
     if (p.borderStyle || p.borderColor) st.push(`border:1px solid ${p.borderColor ?? 'var(--line)'};border-radius:6px;padding:.4em .6em`)

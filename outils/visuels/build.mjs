@@ -35,8 +35,8 @@ const rg = run('./reglages.mjs', 'sc-rg.json')
 
 const CSS = `
 @font-face { font-family: Plex; src: local("IBM Plex Sans"), local("IBMPlexSans"); }
-:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; }
-.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; }
+:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; --error:#B53333; --success:#4A7030; }
+.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; --error:#F0857C; --success:#9CC27E; }
 * { box-sizing:border-box; margin:0; }
 body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-serif; font-size:15px; color:var(--fg); }
 .mono, .btn, pre, code { font-family:"Cascadia Mono","DejaVu Sans Mono",monospace; }
@@ -62,13 +62,15 @@ body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-se
 .side .body { padding:12px 16px 16px; line-height:1.5; font-size:14px; }
 .label { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin:0 0 6px 2px; }
 .stack { display:flex; flex-direction:column; gap:18px; }
+.side img { max-width:100%; height:auto; }
+.side .body .box .box { width:auto; }
 .hl { display:inline-flex; outline:2px solid #D97757; outline-offset:3px; border-radius:8px; }
 `
 const page = (theme, body, width) =>
   `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body class="${theme}"><div id="shot" class="shot ${theme}" style="width:${width}px">${body}</div></body></html>`
 
 const chat = `<div class="msg"><div class="who">Claude</div>Les tests passent. J'ai aussi mis à jour le README avec la nouvelle option.</div>`
-const prompt = right => `<div class="prompt"><div class="ph">Réponds à Claude…</div><div class="foot"><span>Opus 5.5</span><span>${right}</span></div></div>`
+const prompt = right => `<div class="prompt"><div class="ph">Réponds à Claude…</div><div class="foot"><span>Opus 5.6</span><span>${right}</span></div></div>`
 const chatEn = `<div class="msg"><div class="who">Claude</div>The tests pass. I also updated the README with the new option.</div>`
 const promptEn = `<div class="prompt"><div class="ph">Reply to Claude…</div><div class="foot"><span>Opus 5.6</span><span>Auto</span></div></div>`
 const window_ = (inner, title = 'Claude · Code') => `<div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">${title}</span></div>${inner}</div>`
@@ -78,12 +80,12 @@ const pages = {
   'plugins/tracker-bars/docs/en/band-light.png': page('light', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
   'plugins/tracker-bars/docs/en/band-dark.png': page('dark', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
   'plugins/tracker-bars/docs/en/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Pace (default)'], ['detail', 'Detail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tbEn[k]}</div></div>`).join('')}</div></div>`, 1060),
-  'plugins/tracker-bars/docs/en/panel.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Claude usage</div><div class="body">${tbEn.pane}</div></div>`, 760),
+  'plugins/tracker-bars/docs/en/panel.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Claude usage</div><div class="body">${tbEn.pane}</div></div>`, 540),
   // tracker-bars, en français (README.fr.md)
   'plugins/tracker-bars/docs/bande-clair.png': page('light', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
   'plugins/tracker-bars/docs/bande-sombre.png': page('dark', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
   'plugins/tracker-bars/docs/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Rythme (par défaut)'], ['detail', 'Détail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tb[k]}</div></div>`).join('')}</div></div>`, 1060),
-  'plugins/tracker-bars/docs/panneau.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Usage Claude</div><div class="body">${tb.pane}</div></div>`, 760),
+  'plugins/tracker-bars/docs/panneau.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Usage Claude</div><div class="body">${tb.pane}</div></div>`, 540),
   // reglages
   'plugins/reglages/docs/pied-clair.png': page('light', window_(`<div class="cols"><div class="main" style="flex:1">${chat}<div style="flex:1"></div>${prompt(`<span class="hl" style="padding:2px 6px">${rg.footer}</span>`)}</div><div class="side" style="width:430px"><div class="head">Réglages</div><div class="body">${rg.pane}</div></div></div>`), 1100),
   'plugins/reglages/docs/pied-sombre.png': page('dark', window_(`<div class="cols"><div class="main" style="flex:1">${chat}<div style="flex:1"></div>${prompt(`<span class="hl" style="padding:2px 6px">${rg.footer}</span>`)}</div><div class="side" style="width:430px"><div class="head">Réglages</div><div class="body">${rg.pane}</div></div></div>`), 1100),

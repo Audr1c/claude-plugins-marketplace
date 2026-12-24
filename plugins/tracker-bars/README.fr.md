@@ -31,11 +31,11 @@ Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-
   ![Les trois versions de la bande : Mini, Rythme et Détail](docs/versions.png)
 
 - **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
-- **Panneau d'usage** : barres détaillées avec le repère de rythme, heure de reset en heure locale, coût par famille de modèles (Opus, Sonnet, Fable, Haiku). Avec le tracker, il affiche aussi les fenêtres de 5 h qui restent avant le reset de la semaine, la valeur d'un %⁷ en dollars aux prix de l'API et l'âge du dernier relevé.
+- **Panneau d'usage** : l'anneau du tracker, avec des points jusqu'à l'endroit où le rythme actuel mène au reset (au-delà d'un trait rouge quand la fenêtre se remplit avant), puis les mêmes colonnes que la bande. Avec le tracker, il ajoute de petits graphiques : fenêtres de 5 h restantes cette semaine, répartition par produit, fenêtre de 5 h heure par heure, coût API des 7 derniers jours par famille de modèles, et coût d'une fenêtre de 5 h pleine. Un bouton ouvre le tracker dans le navigateur, où se trouvent tous les détails.
 - **Deux langues** : anglais par défaut, français avec `/bars lang fr` ou le bouton du panneau. Les dates, les nombres et les montants suivent la langue.
 - **Mémoire** : la version et la langue choisies restent d'une session à l'autre.
 
-<p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : quota, budget restant, répartition, coût des tokens, coût au prix de l'API"></p>
+<p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : anneau et sa projection, quotas en colonnes, fenêtres restantes, répartition, usage par heure, coût API par jour, coût d'une fenêtre pleine"></p>
 
 ## Installation
 
@@ -78,7 +78,7 @@ Le mod cherche son dernier relevé dans cet ordre :
 2. **Le serveur local du tracker** (`http://127.0.0.1:8765`). Il tourne quand le widget est ouvert, après `python app/run.py start`, ou dès la connexion si tu l'as activé dans la configuration rapide du tracker. Dans ce cas, il n'y a rien à régler.
 3. Un dossier `claude-usage-tracker` rangé à côté de celui du mod (copie de développement).
 
-`/bars tracker` sans argument dit d'où vient le relevé, et `/bars tracker auto` revient à la recherche automatique. Le bas du panneau indique aussi la source du dernier relevé.
+`/bars tracker` sans argument dit d'où vient le relevé, et `/bars tracker auto` revient à la recherche automatique. Le bas du panneau indique l'âge du dernier relevé.
 
 ## Commandes
 
@@ -94,6 +94,7 @@ Le mod cherche son dernier relevé dans cet ordre :
 
 ## Nouveautés
 
+- **0.6.0** : un panneau visuel. L'anneau du tracker avec sa projection au reset, les quotas en colonnes, des graphiques à la place des phrases, et un bouton pour ouvrir le tracker. Le détail des tokens et la valeur d'un %⁷ en dollars ne sont plus que sur la page du tracker. Les alertes (jeton expiré, erreur du tracker) passent en premier. Un jour sans mesure de ratio est un trou, plus un creux à zéro.
 - **0.5.0** : l'anglais devient la langue par défaut, et le français est une option : `/bars lang fr`, ou le bouton du panneau. **Si tu utilisais déjà le mod, tape `/bars lang fr` une fois** pour le retrouver en français.
 - **0.4.0** : la valeur d'un %⁷ en dollars tient compte des promotions (« usage ×2 ») et des changements de forfait, avec le tracker 1.2.0. Prix d'Opus 5.6 et Sonnet 5.6. Un forfait sans limite de 5 h n'affiche plus rien sur cette fenêtre.
 - **0.3.0** : le repère de rythme s'affiche aussi en Mini et dans le panneau (5 h et semaine). Les lignes de la bande sont plus courtes et alignées en colonnes.

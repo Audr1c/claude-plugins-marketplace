@@ -3,8 +3,8 @@ import json, random, datetime as dt
 
 random.seed(7)
 NOW = dt.datetime(2026, 12, 10, 15, 20, tzinfo=dt.timezone.utc)  # Wednesday afternoon
-PRICE = {"claude-opus-5-5": (4, 20, 0.2), "claude-sonnet-5-5": (2, 10, 0.1), "claude-fable-5-2": (8, 40, 0.2), "claude-haiku-5-5": (0.1, 0.5, 0.01)}
-RATE = {"claude-opus-5-5": 9.0, "claude-sonnet-5-5": 5.5, "claude-fable-5-2": 16.0, "claude-haiku-5-5": 2.0}  # $ per weekly point
+PRICE = {"claude-opus-5-6": (4, 20, 0.2), "claude-sonnet-5-6": (2, 10, 0.1), "claude-fable-5-2": (8, 40, 0.2), "claude-haiku-5-5": (0.1, 0.5, 0.01)}
+RATE = {"claude-opus-5-6": 9.0, "claude-sonnet-5-6": 5.5, "claude-fable-5-2": 16.0, "claude-haiku-5-5": 2.0}  # $ per weekly point
 
 
 def usd(m, a):
@@ -21,10 +21,10 @@ for k in range(14, 0, -1):
     scale = random.uniform(0.25, 0.5) if weekend else random.uniform(0.7, 1.3)
     models = {}
     pts = 0.0
-    for m, share in (("claude-opus-5-5", 0.55), ("claude-sonnet-5-5", 0.35), ("claude-fable-5-2", 0.07 if k % 4 == 0 else 0), ("claude-haiku-5-5", 0.03)):
+    for m, share in (("claude-opus-5-6", 0.55), ("claude-sonnet-5-6", 0.35), ("claude-fable-5-2", 0.07 if k % 4 == 0 else 0), ("claude-haiku-5-5", 0.03)):
         if share == 0:
             continue
-        s = scale * share * random.uniform(0.6, 1.4)
+        s = 2.4 * scale * share * random.uniform(0.6, 1.4)
         a = [int(40_000 * s), int(900_000 * s), int(38_000_000 * s), int(1_600_000 * s), int(220 * s), int(150_000 * s), int(400_000 * s)]
         models[m] = a
         pts += usd(m, a) / RATE[m]
@@ -56,9 +56,9 @@ latest = {
     "token_expires_at": (NOW + dt.timedelta(hours=6)).isoformat().replace("+00:00", "Z"),
     "tokens": {"week": week, "days": days},
     "breakdown": {"as_of": NOW.isoformat(), "rows": [
-        {"key": "claude_code", "name": "Claude Code", "pct": 31.0, "days": cc_days[-7:]},
-        {"key": "cowork", "name": "Cowork", "pct": 9.0, "days": []},
-        {"key": "chat", "name": "Chat", "pct": 4.0, "days": []},
+        {"key": "claude_code", "name": "Claude Code", "pct": 78.0, "days": cc_days[-7:]},
+        {"key": "cowork", "name": "Cowork", "pct": 15.0, "days": []},
+        {"key": "chat", "name": "Chat", "pct": 7.0, "days": []},
     ]},
     "error": None,
 }
