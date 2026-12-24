@@ -31,11 +31,11 @@ A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for
   ![The three versions of the band: Mini, Pace and Detail](docs/en/versions.png)
 
 - **Alerts**: a toast when the 5-hour window or the week passes 75%, then 90%.
-- **Usage panel**: detailed bars with the pace marker, reset time in local time, cost per model family (Opus, Sonnet, Fable, Haiku). With the tracker, it also shows how many 5-hour windows are left before the weekly reset, what one %⁷ is worth in dollars at API prices, and the age of the last reading.
+- **Usage panel**: the tracker's ring, with dots up to where the current pace leads at the reset (past a red line when the window fills up first), then the same columns as the band. With the tracker, it adds small charts: 5-hour windows left this week, weekly breakdown by product, 5-hour window by hour, API cost of the last 7 days by model family, and what a full 5-hour window costs. A button opens the tracker in the browser, where all the details are.
 - **Two languages**: English by default, French with `/bars lang fr` or the button in the panel. Dates, numbers and amounts follow the language.
 - **Memory**: the version and language you pick carry over from one session to the next.
 
-<p align="center"><img src="docs/en/panel.png" width="560" alt="The Claude usage panel: quota, remaining budget, breakdown, token cost, cost at API prices"></p>
+<p align="center"><img src="docs/en/panel.png" width="560" alt="The Claude usage panel: ring with its projection, quotas in columns, windows left, breakdown, usage by hour, API cost per day, cost of a full window"></p>
 
 ## Installation
 
@@ -72,7 +72,7 @@ The mod looks for its latest reading in this order:
 2. **The tracker's local server** (`http://127.0.0.1:8765`). It runs when the widget is open, after `python app/run.py start`, or from login if you turned that on in the tracker's quick setup. In that case there is nothing to configure.
 3. A `claude-usage-tracker` folder next to the mod's own (development copy).
 
-`/bars tracker` with no argument says where the reading comes from, and `/bars tracker auto` goes back to automatic search. The bottom of the panel also shows the source of the last reading.
+`/bars tracker` with no argument says where the reading comes from, and `/bars tracker auto` goes back to automatic search. The bottom of the panel shows how old the last reading is.
 
 ## Commands
 
@@ -90,6 +90,7 @@ The French names (`rythme`, `panneau`) work in both languages.
 
 ## What's new
 
+- **0.6.0**: a visual panel. The tracker's ring with its projection at the reset, quotas in columns, charts instead of sentences, and a button to open the tracker. The token details and the dollar value of one %⁷ are now only on the tracker's page. Alerts (expired token, tracker error) come first. A day without a measured ratio is a gap, no longer a dip to zero.
 - **0.5.0**: English is now the default language, and French is an option: `/bars lang fr`, or the button in the panel. **If you already used the mod in French, type `/bars lang fr` once** to get it back.
 - **0.4.0**: the dollar value of one %⁷ accounts for promotions ("usage ×2") and plan changes, with tracker 1.2.0. Opus 5.6 and Sonnet 5.6 prices. A plan without a 5-hour limit no longer shows anything for that window.
 - **0.3.0**: the pace marker also shows in Mini and in the panel (5-hour window and week). The band's lines are shorter and lined up in columns.
