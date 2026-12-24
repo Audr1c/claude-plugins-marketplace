@@ -433,10 +433,12 @@ const endAt = (w: Window, span: number, now: number): number | null => {
 
 type Ring = { r: number; width: number; used: number; pace: number | null; end: number | null; color: string; isInner: boolean; marks: number[] }
 
-const RING = { x: 150, y: 146, start: 135, sweep: 270, grey: '#8C8981' }
+// Au-delà de 100 %, la projection continue dans l'ouverture de l'anneau, à la même échelle ; après `max`, il n'y a plus la
+// place avant le début de l'anneau : une flèche le dit.
+const RING = { x: 150, y: 146, start: 135, sweep: 270, max: 126, grey: '#8C8981' }
 
 const ringPoint = (v: number, r: number): [number, number] => {
-  const a = ((RING.start + (RING.sweep * Math.max(0, Math.min(100, v))) / 100) * Math.PI) / 180
+  const a = ((RING.start + (RING.sweep * v) / 100) * Math.PI) / 180
 
   return [RING.x + r * Math.cos(a), RING.y + r * Math.sin(a)]
 }
@@ -471,18 +473,33 @@ const ringMarkup = (g: Ring): string => {
 
   if (g.end !== null && g.used < 100) {
     const isOver = g.end >= 100
-    const from = g.used + gap
-    const to = isOver ? 100 : g.end - gap * 0.75
-
-    if (to > from) {
-      parts.push(stroke(ringArc(from, to, g.r), g.color, g.width * 0.26, ` stroke-dasharray="0.1 ${(g.width * 0.5).toFixed(1)}"`))
+    const from = g.used + (g.used > 0.3 ? gap : 0)
+    const to = Math.min(g.end, RING.max)
+    const near = gap * 0.6
+    const color = isOver ? BAD : g.color
+    const dots = (a: number, b: number, c: string) => {
+      if (b > a) {
+        parts.push(stroke(ringArc(a, b, g.r), c, g.width * 0.26, ` stroke-dasharray="0.1 ${(g.width * 0.5).toFixed(1)}"`))
+      }
     }
 
+    dots(from, isOver ? 100 - near : to - gap * 0.75, g.color)
+
     if (isOver) {
+      // Le trait rouge dit où la fenêtre est pleine, les points rouges de combien ce rythme la dépasse.
+      dots(Math.max(from, 100 + near), to - gap * 0.75, BAD)
       parts.push(ringLine(100, g.r - half - 4, g.r + half + 4, BAD, 5))
-    } else if (g.end - g.used > gap / 2) {
-      const [x, y] = ringPoint(g.end, g.r)
-      parts.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(g.width * 0.34).toFixed(1)}" stroke="${g.color}" stroke-width="3"/>`)
+    }
+
+    const [x, y] = ringPoint(to, g.r)
+
+    if (g.end > RING.max) {
+      const turn = RING.start + (RING.sweep * to) / 100 + 90
+      parts.push(
+        `<path d="M-4 -6L4 0L-4 6" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${turn.toFixed(1)})" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+      )
+    } else if (to > Math.max(from, isOver ? 100 + near : 0)) {
+      parts.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(g.width * 0.34).toFixed(1)}" stroke="${color}" stroke-width="3"/>`)
     }
   }
 
@@ -502,7 +519,7 @@ const ringMarkup = (g: Ring): string => {
 }
 
 const ringSvg = (rings: Ring[], center: { text: string; color: string; y: number }[]): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 254" width="300" height="254" fill="none">${rings.map(ringMarkup).join('')}${center
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 272" width="300" height="272" fill="none">${rings.map(ringMarkup).join('')}${center
     .map(
       c =>
         `<text x="${RING.x}" y="${c.y}" text-anchor="middle" font-family="Georgia, serif" font-size="36" fill="${c.color}">${c.text}</text>`,
@@ -1493,7 +1510,7 @@ export const register: Register = on => {
             </Text>
           )}
           {eta === null ? null : <Text color={OVER}>{` · ${t.fullIn(duration(eta))}`}</Text>}
-          {end === null || eta !== null || isFull ? null : <Text dimColor>{` · ${t.atReset(pct(Math.round(end), unit))}`}</Text>}
+          {end === null || isFull ? null : <Text dimColor>{` · ${t.atReset(pct(Math.round(end), unit))}`}</Text>}
         </Text>,
       )
     }
@@ -1537,7 +1554,7 @@ export const register: Register = on => {
 
       rows.push(
         <Box flexDirection="row" justifyContent="center" marginBottom={1}>
-          <Svg source={ringSvg(rings, figures)} alt={t.ringAlt(said.join(', '))} width={300} height={254} />
+          <Svg source={ringSvg(rings, figures)} alt={t.ringAlt(said.join(', '))} width={300} height={272} />
         </Box>,
       )
     }
