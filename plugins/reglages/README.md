@@ -58,7 +58,7 @@ Depuis une copie locale, remplace `Audr1c/claude-plugins-marketplace` par le che
 git clone https://github.com/Audr1c/claude-plugins-marketplace.git
 ```
 
-Mise à jour : `/plugin marketplace update audr1c`.
+Mise à jour, dans un terminal : `claude plugin marketplace update audr1c; claude plugin update reglages@audr1c`, puis `/reload-plugins` dans Claude Code.
 
 Une fois installés depuis le plugin, les skills s'appellent `/reglages:implication`, etc. Le raccourci `/implication` marche tant qu'aucun autre skill ne porte ce nom.
 

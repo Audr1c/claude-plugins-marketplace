@@ -33,6 +33,7 @@ A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for
 - **Alerts**: a toast when the 5-hour window or the week passes 75%, then 90%.
 - **Usage panel**: the tracker's ring, with dots up to where the current pace leads at the reset (past a red line when the window fills up first), then the same columns as the band. With the tracker, it adds small charts: 5-hour windows left this week, weekly breakdown by product, 5-hour window by hour, API cost of the last 7 days by model family, and what a full 5-hour window costs. A button opens the tracker in the browser, where all the details are.
 - **Two languages**: English by default, French with `/bars lang fr` or the button in the panel. Dates, numbers and amounts follow the language.
+- **Update notice**: once a day at most, the mod reads its published version number on GitHub. When a newer one is out, for the mod or for the running tracker, one toast says so and the panel gives the command, with a button to copy it. Nothing installs itself and no usage data is sent. `/bars updates off` turns it off.
 - **Memory**: the version and language you pick carry over from one session to the next.
 
 <p align="center"><img src="docs/en/panel.png" width="560" alt="The Claude usage panel: ring with its projection, quotas in columns, windows left, breakdown, usage by hour, API cost per day, cost of a full window"></p>
@@ -54,16 +55,22 @@ To install from a local copy, replace `Audr1c/claude-plugins-marketplace` with t
 git clone https://github.com/Audr1c/claude-plugins-marketplace.git
 ```
 
-To update: `/plugin marketplace update audr1c`. To update the tracker itself: `python app/run.py update` in its folder.
+To update, in a terminal, then `/reload-plugins` in Claude Code:
+
+```bash
+claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c
+```
+
+(`/plugin marketplace update audr1c` alone only refreshes the catalog.) To update the tracker itself: `python app/run.py update` in its folder.
 
 ## With claude-usage-tracker (optional)
 
 The bars work without the tracker: they use the figures Claude Code receives with each exchange.
 
-The tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) adds history, the remaining budget in 5-hour windows, the cost at API prices and a warning before its token expires. Clone it **wherever you like**:
+The tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) adds history, the remaining budget in 5-hour windows, the cost at API prices and a warning before its token expires. This command downloads it **wherever you like** and opens its quick setup (Git and Python 3.8+ needed); the panel has a button that copies it as long as no tracker is found:
 
 ```bash
-git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker
+git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker; python claude-usage-tracker/app/run.py
 ```
 
 The mod looks for its latest reading in this order:
@@ -85,11 +92,13 @@ The mod looks for its latest reading in this order:
 | `/bars lang en` · `lang fr` | picks the language |
 | `/bars tracker <path>` | sets the claude-usage-tracker folder |
 | `/bars tracker` · `tracker auto` | says where the reading comes from · goes back to automatic search |
+| `/bars updates` · `updates on` · `updates off` | looks for a new version now · turns the daily check on · off |
 
 The French names (`rythme`, `panneau`) work in both languages.
 
 ## What's new
 
+- **0.7.0**: update notice for the mod and the tracker, and the tracker's install command in the panel when it is not found. The update command in this README is fixed.
 - **0.6.0**: a visual panel. The tracker's ring with its projection at the reset, quotas in columns, charts instead of sentences, and a button to open the tracker. The token details and the dollar value of one %⁷ are now only on the tracker's page. Alerts (expired token, tracker error) come first. A day without a measured ratio is a gap, no longer a dip to zero.
 - **0.5.0**: English is now the default language, and French is an option: `/bars lang fr`, or the button in the panel. **If you already used the mod in French, type `/bars lang fr` once** to get it back.
 - **0.4.0**: the dollar value of one %⁷ accounts for promotions ("usage ×2") and plan changes, with tracker 1.2.0. Opus 5.6 and Sonnet 5.6 prices. A plan without a 5-hour limit no longer shows anything for that window.

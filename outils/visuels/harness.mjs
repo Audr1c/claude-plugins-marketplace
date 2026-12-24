@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 globalThis.h = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) })
 globalThis.Fragment = 'Fragment'
 
-const C = { Box: 'Box', Text: 'Text', Button: 'Button', Svg: 'Svg' }
+const C = { Box: 'Box', Text: 'Text', Button: 'Button', Link: 'Link', Svg: 'Svg' }
 
 // Theme keys follow the app's mode; any other colour is raw.
 const paint = c => (c === 'text' ? 'var(--fg)' : ['error', 'success', 'warning'].includes(c) ? `var(--${c})` : c)
@@ -33,6 +33,7 @@ const toHtml = node => {
     return `<span class="${cls}" style="${st.join(';')}">${kids}</span>`
   }
   if (node.type === 'Svg') return `<img alt="${esc(p.alt)}" width="${p.width ?? ''}" height="${p.height ?? ''}" src="data:image/svg+xml;base64,${Buffer.from(p.source).toString('base64')}">`
+  if (node.type === 'Link') return `<span class="t" style="text-decoration:underline">${esc(p.label ?? p.href)}</span>`
   if (node.type === 'Button') {
     const label = p.label !== undefined ? esc(p.label) : kids
     return `<span class="btn${p.plain ? ' plain' : ''}${p.variant ? ' ' + p.variant : ''}">${label}</span>`
@@ -76,7 +77,7 @@ const $ = {
   state,
   plugin: { root: '/plugin/x' },
   store: { get: async k => store.get(k), set: async (k, v) => store.set(k, v) },
-  clock: { now: async () => sc.now, every: () => {} },
+  clock: { now: async () => sc.now, every: () => {}, after: () => {} },
   fs: {
     // sc.files: { chemin: fichier } exact ; sinon sc.latest répond à tout chemin.
     read: async path => {

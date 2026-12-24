@@ -33,6 +33,7 @@ Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-
 - **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
 - **Panneau d'usage** : l'anneau du tracker, avec des points jusqu'à l'endroit où le rythme actuel mène au reset (au-delà d'un trait rouge quand la fenêtre se remplit avant), puis les mêmes colonnes que la bande. Avec le tracker, il ajoute de petits graphiques : fenêtres de 5 h restantes cette semaine, répartition par produit, fenêtre de 5 h heure par heure, coût API des 7 derniers jours par famille de modèles, et coût d'une fenêtre de 5 h pleine. Un bouton ouvre le tracker dans le navigateur, où se trouvent tous les détails.
 - **Deux langues** : anglais par défaut, français avec `/bars lang fr` ou le bouton du panneau. Les dates, les nombres et les montants suivent la langue.
+- **Avis de mise à jour** : une fois par jour au plus, le mod lit son numéro de version publié sur GitHub. Quand une version plus récente existe, pour le mod ou pour le tracker qui tourne, un message le dit une fois et le panneau donne la commande, avec un bouton pour la copier. Rien ne s'installe tout seul et aucune donnée d'usage n'est envoyée. `/bars maj off` le coupe.
 - **Mémoire** : la version et la langue choisies restent d'une session à l'autre.
 
 <p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : anneau et sa projection, quotas en colonnes, fenêtres restantes, répartition, usage par heure, coût API par jour, coût d'une fenêtre pleine"></p>
@@ -54,7 +55,13 @@ Depuis une copie locale, remplace `Audr1c/claude-plugins-marketplace` par le che
 git clone https://github.com/Audr1c/claude-plugins-marketplace.git
 ```
 
-Mise à jour : `/plugin marketplace update audr1c`. Pour mettre à jour le tracker lui-même : `python app/run.py update` dans son dossier.
+Mise à jour, dans un terminal, puis `/reload-plugins` dans Claude Code :
+
+```bash
+claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c
+```
+
+(`/plugin marketplace update audr1c` seul ne rafraîchit que le catalogue.) Pour mettre à jour le tracker lui-même : `python app/run.py update` dans son dossier.
 
 Pour passer en français (à faire une seule fois) :
 
@@ -66,10 +73,10 @@ Pour passer en français (à faire une seule fois) :
 
 Sans le tracker, les barres marchent : elles utilisent les chiffres que Claude Code reçoit à chaque échange.
 
-Le tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) ajoute l'historique, le budget restant en fenêtres de 5 h, le coût au prix de l'API et l'avertissement avant l'expiration du jeton. Clone-le **où tu veux** :
+Le tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) ajoute l'historique, le budget restant en fenêtres de 5 h, le coût au prix de l'API et l'avertissement avant l'expiration du jeton. Cette commande le télécharge **où tu veux** et ouvre sa configuration rapide (il faut Git et Python 3.8+) ; le panneau a un bouton qui la copie tant qu'aucun tracker n'est trouvé :
 
 ```bash
-git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker
+git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker; python claude-usage-tracker/app/run.py
 ```
 
 Le mod cherche son dernier relevé dans cet ordre :
@@ -91,9 +98,11 @@ Le mod cherche son dernier relevé dans cet ordre :
 | `/bars lang fr` · `lang en` | choisit la langue |
 | `/bars tracker <chemin>` | indique le dossier de claude-usage-tracker |
 | `/bars tracker` · `tracker auto` | dit d'où vient le relevé · revient à la recherche automatique |
+| `/bars maj` · `maj on` · `maj off` (ou `updates`) | cherche tout de suite une nouvelle version · active · coupe la recherche quotidienne |
 
 ## Nouveautés
 
+- **0.7.0** : avis de mise à jour pour le mod et le tracker, et commande d'installation du tracker dans le panneau quand il n'est pas trouvé. La commande de mise à jour de ce README est corrigée.
 - **0.6.0** : un panneau visuel. L'anneau du tracker avec sa projection au reset, les quotas en colonnes, des graphiques à la place des phrases, et un bouton pour ouvrir le tracker. Le détail des tokens et la valeur d'un %⁷ en dollars ne sont plus que sur la page du tracker. Les alertes (jeton expiré, erreur du tracker) passent en premier. Un jour sans mesure de ratio est un trou, plus un creux à zéro.
 - **0.5.0** : l'anglais devient la langue par défaut, et le français est une option : `/bars lang fr`, ou le bouton du panneau. **Si tu utilisais déjà le mod, tape `/bars lang fr` une fois** pour le retrouver en français.
 - **0.4.0** : la valeur d'un %⁷ en dollars tient compte des promotions (« usage ×2 ») et des changements de forfait, avec le tracker 1.2.0. Prix d'Opus 5.6 et Sonnet 5.6. Un forfait sans limite de 5 h n'affiche plus rien sur cette fenêtre.

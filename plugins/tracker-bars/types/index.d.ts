@@ -38,6 +38,12 @@ export type Tracker = {
   source: string
 }
 
+/** Une nouvelle version publiée, et celle qui est installée. */
+export type NewVersion = { current: string; latest: string }
+
+/** Les nouvelles versions connues, du mod et du tracker ; null : à jour, ou pas su. */
+export type Updates = { mod: NewVersion | null; site: NewVersion | null }
+
 declare module 'claude-code' {
   interface PluginState {
     'tracker-bars': {
@@ -46,6 +52,7 @@ declare module 'claude-code' {
       lang: Lang
       tracker: Tracker | null
       siteClicks: number
+      updates: Updates
     }
   }
 }

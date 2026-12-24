@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Api, Lang, Levels, Promo, Tokens, Tracker, Variant, Window } from '../types'
+import type { Api, Lang, Levels, Promo, Tokens, Tracker, Updates, Variant, Window } from '../types'
 
 // Palette de claude-usage-tracker (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
@@ -95,6 +95,7 @@ const variant = atom({ plugin: 'tracker-bars', key: 'variant' } as const, 'rythm
 // Compte les clics sur « Ouvrir le tracker » : le bouton change de clé à chaque fois (voir le panneau).
 const siteClicks = atom({ plugin: 'tracker-bars', key: 'siteClicks' } as const, 0)
 const tracker = atom({ plugin: 'tracker-bars', key: 'tracker' } as const, null)
+const updates = atom({ plugin: 'tracker-bars', key: 'updates' } as const, { mod: null, site: null })
 const lang = atom({ plugin: 'tracker-bars', key: 'lang' } as const, 'en')
 
 // ---------- langue ----------
@@ -125,8 +126,8 @@ const EN = {
   toastFive: '5-hour window',
   toastWeek: 'Week',
   // Commande
-  commandDescription: 'Usage bars: pick a version (mini, pace, detail, off), open the panel, set the language or the tracker folder',
-  commandHint: 'mini | pace | detail | off | panel | lang [en|fr] | tracker [path]',
+  commandDescription: 'Usage bars: pick a version (mini, pace, detail, off), open the panel, set the language or the tracker folder, look for updates',
+  commandHint: 'mini | pace | detail | off | panel | lang [en|fr] | tracker [path] | updates [on|off]',
   localServer: 'local server',
   readFrom: (s: string) => `reading from ${s}`,
   noReading: 'no reading found',
@@ -156,6 +157,21 @@ const EN = {
   tokenExpired: 'Tracker token expired: run `claude` once in a terminal.',
   tokenExpires: (d: string) => `Tracker token: expires in ${d}.`,
   trackerError: 'Tracker error: ',
+  // Installation et mises à jour
+  installWhat: 'Not installed? It keeps your history, the breakdown and the costs, in a page on your computer.',
+  installCopy: 'Copy the install command',
+  installGuide: 'Installation guide ↗',
+  copied: 'Copied. Paste it in a terminal.',
+  copyFailed: (c: string) => `Could not copy. Command: ${c}`,
+  newMod: (latest: string, current: string) => `tracker-bars ${latest} is available (you have ${current}).`,
+  newModHow: 'Run this command in a terminal, then /reload-plugins here:',
+  newSite: (latest: string, current: string) => `The tracker's version ${latest} is available (you have ${current}).`,
+  newSiteHow: "Run this command in the tracker's folder:",
+  copyCommand: 'Copy the command',
+  toastUpdate: (what: string) => `${what} See /bars panel.`,
+  upToDate: 'Bars: no newer version found.',
+  updatesOff: 'Update check off. /bars updates on turns it back on.',
+  updatesOn: 'Update check on: once a day, the version number is read on GitHub.',
   band: 'Band:',
   language: 'Language:',
 }
@@ -178,8 +194,8 @@ const FR: typeof EN = {
   toast: (label, n, unit) => `${label} : ${n} ${unit} utilisés`,
   toastFive: 'Fenêtre 5 h',
   toastWeek: 'Semaine',
-  commandDescription: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, changer la langue ou indiquer le dossier du tracker",
-  commandHint: 'mini | rythme | detail | off | panneau | lang [en|fr] | tracker [chemin]',
+  commandDescription: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, changer la langue, indiquer le dossier du tracker ou chercher une mise à jour",
+  commandHint: 'mini | rythme | detail | off | panneau | lang [en|fr] | tracker [chemin] | maj [on|off]',
   localServer: 'serveur local',
   readFrom: s => `relevé lu depuis ${s}`,
   noReading: 'aucun relevé trouvé',
@@ -208,6 +224,20 @@ const FR: typeof EN = {
   tokenExpired: 'Jeton du tracker expiré : lance `claude` une fois dans un terminal.',
   tokenExpires: d => `Jeton du tracker : expire dans ${d}.`,
   trackerError: 'Erreur du tracker : ',
+  installWhat: "Pas encore installé ? Il garde l'historique, la répartition et les coûts, dans une page sur ton ordinateur.",
+  installCopy: "Copier la commande d'installation",
+  installGuide: "Guide d'installation ↗",
+  copied: 'Copié. Colle-la dans un terminal.',
+  copyFailed: c => `Copie impossible. Commande : ${c}`,
+  newMod: (latest, current) => `tracker-bars ${latest} est disponible (tu as la ${current}).`,
+  newModHow: 'Lance cette commande dans un terminal, puis /reload-plugins ici :',
+  newSite: (latest, current) => `La version ${latest} du tracker est disponible (tu as la ${current}).`,
+  newSiteHow: 'Lance cette commande dans le dossier du tracker :',
+  copyCommand: 'Copier la commande',
+  toastUpdate: what => `${what} Voir /bars panneau.`,
+  upToDate: 'Barres : pas de version plus récente trouvée.',
+  updatesOff: 'Recherche de mises à jour coupée. /bars maj on la remet.',
+  updatesOn: 'Recherche de mises à jour active : une fois par jour, le numéro de version est lu sur GitHub.',
   band: 'Bande :',
   language: 'Langue :',
 }
@@ -816,6 +846,105 @@ const lastDay = (hourly: [string, number][], now: number): number[] => {
   })
 }
 
+// ---------- installation et mises à jour ----------
+// Le numéro publié est lu sur GitHub une fois par jour au plus, toutes sessions confondues : la date et la réponse sont
+// dans le store. Rien n'est envoyé, rien n'est installé. `/bars updates off` coupe tout.
+const VERSION_URL = 'https://raw.githubusercontent.com/Audr1c/claude-plugins-marketplace/main/plugins/tracker-bars/.claude-plugin/plugin.json'
+// Le tracker compare lui-même sa version (une fois par jour, et jamais si on l'a coupé dans ses réglages).
+const SITE_UPDATE_URL = 'http://127.0.0.1:8765/api/v1/update'
+const CHECK_EVERY = 24 * 3600_000
+const GUIDE_URL = 'https://github.com/Audr1c/QuotaClaude#quick-start'
+// `;` et non `&&` : le PowerShell livré avec Windows ne connaît pas `&&`.
+const INSTALL_COMMAND = 'git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker; python claude-usage-tracker/app/run.py'
+const UPDATE_COMMAND = 'claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c'
+const SITE_UPDATE_COMMAND = 'python app/run.py update'
+
+/** « 0.10.2 » en nombres, ou null pour tout autre texte (une page d'erreur, par exemple). */
+const versionOf = (v: unknown): number[] | null => {
+  const m = typeof v === 'string' ? /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(v.trim()) : null
+
+  return m ? m.slice(1).map(Number) : null
+}
+
+const isNewer = (latest: unknown, current: unknown): boolean => {
+  const [a, b] = [versionOf(latest), versionOf(current)]
+
+  if (a === null || b === null) {
+    return false
+  }
+
+  const at = a.findIndex((n, i) => n !== b[i])
+
+  return at >= 0 && (a[at] ?? 0) > (b[at] ?? 0)
+}
+
+const versionIn = (text: string): string | null => {
+  const v = (JSON.parse(text) as { version?: unknown }).version
+
+  return typeof v === 'string' && versionOf(v) ? v.trim() : null
+}
+
+/** La nouvelle version du mod, ou null. Hors ligne : la dernière réponse connue. */
+const newMod = async ($: EngineInterface, isForced: boolean): Promise<Updates['mod']> => {
+  const now = await $.clock.now()
+  const checkedAt = await $.store.get('updateCheckedAt')
+  const kept = await $.store.get('updateLatest')
+  let latest = typeof kept === 'string' ? kept : null
+
+  if (isForced || typeof checkedAt !== 'number' || now - checkedAt >= CHECK_EVERY || checkedAt > now) {
+    // Noté avant la demande : un échec compte aussi, et une autre session ouverte en même temps ne redemande pas.
+    await $.store.set('updateCheckedAt', now)
+
+    try {
+      const res = await $.http.fetch(VERSION_URL, { timeoutMs: 5000 })
+      latest = (res.ok ? versionIn(res.text) : null) ?? latest
+      await $.store.set('updateLatest', latest)
+    } catch {
+      // Hors ligne ou GitHub en panne : demain.
+    }
+  }
+
+  const current = versionIn(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`))
+
+  return latest !== null && current !== null && isNewer(latest, current) ? { current, latest } : null
+}
+
+/** La nouvelle version du tracker, demandée à son serveur local ; null s'il ne tourne pas. */
+const newSite = async ($: EngineInterface): Promise<Updates['site']> => {
+  const res = await $.http.fetch(SITE_UPDATE_URL, { timeoutMs: 6000 })
+  const u = res.ok ? (JSON.parse(res.text) as { current?: unknown; latest?: unknown; available?: unknown }) : {}
+
+  return u.available === true && typeof u.current === 'string' && typeof u.latest === 'string' && isNewer(u.latest, u.current)
+    ? { current: u.current, latest: u.latest }
+    : null
+}
+
+/** Cherche les nouvelles versions, et prévient une seule fois pour chacune. */
+const checkUpdates = async ($: EngineInterface, isForced = false): Promise<void> => {
+  try {
+    if ((await $.store.get('updateCheck')) === false) {
+      await update($, updates, () => ({ mod: null, site: null }))
+
+      return
+    }
+
+    const [mod, site] = await Promise.all([newMod($, isForced).catch(() => null), newSite($).catch(() => null)])
+    await update($, updates, () => ({ mod, site }))
+    $.ui.invalidate('ui.render')
+
+    const { t } = LOCALES[await read($, lang)]
+
+    for (const [key, found, text] of [['toldMod', mod, t.newMod], ['toldSite', site, t.newSite]] as const) {
+      if (found && (await $.store.get(key)) !== found.latest) {
+        await $.store.set(key, found.latest)
+        $.ui.toast(t.toastUpdate(text(found.latest, found.current)))
+      }
+    }
+  } catch {
+    // Un avis de mise à jour ne gêne jamais les barres.
+  }
+}
+
 const setVariant = async ($: EngineInterface, to: Variant): Promise<void> => {
   await update($, variant, () => to)
 
@@ -934,6 +1063,10 @@ export const register: Register = on => {
       $.ui.invalidate('ui.render')
     })
 
+    // Après le démarrage, pour ne pas le retarder ; ensuite chaque heure, mais GitHub n'est lu qu'une fois par jour.
+    $.clock.after(3000, () => checkUpdates($))
+    $.clock.every(3600_000, () => checkUpdates($))
+
     return next(e)
   })
 
@@ -980,6 +1113,31 @@ export const register: Register = on => {
       await setLang($, to)
 
       return { text: LOCALES[to].t.langSet }
+    }
+
+    // /bars updates [on | off] : cherche tout de suite une nouvelle version, ou règle la recherche quotidienne.
+    const updating = /^(?:updates?|maj)(?:\s+(on|off))?$/.exec(arg)
+
+    if (updating) {
+      if (updating[1] !== undefined) {
+        await $.store.set('updateCheck', updating[1] === 'on')
+        await checkUpdates($)
+
+        return { text: updating[1] === 'on' ? t.updatesOn : t.updatesOff }
+      }
+
+      if ((await $.store.get('updateCheck')) === false) {
+        return { text: t.updatesOff }
+      }
+
+      await checkUpdates($, true)
+      const { mod, site } = await read($, updates)
+      const found = [
+        ...(mod ? [`${t.newMod(mod.latest, mod.current)} ${t.newModHow} ${UPDATE_COMMAND}`] : []),
+        ...(site ? [`${t.newSite(site.latest, site.current)} ${t.newSiteHow} ${SITE_UPDATE_COMMAND}`] : []),
+      ]
+
+      return { text: found.length > 0 ? found.join('\n') : t.upToDate }
     }
 
     // /bars tracker [chemin | auto] : où lire le relevé de claude-usage-tracker.
@@ -1285,7 +1443,8 @@ export const register: Register = on => {
 
     // À la minute près : le panneau est redessiné à chaque défilement, et une image dont la source change est rechargée.
     const time = Math.floor((await $.clock.now()) / 60_000) * 60_000
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Link, Text } = $.ui.resolve(e)
+    const news = await read($, updates)
     const currentLang = await read($, lang)
     const { t, decimal, pct, money, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
     const isText = e.surface === 'terminal'
@@ -1419,6 +1578,36 @@ export const register: Register = on => {
     // Ce qui empêche les chiffres d'être à jour passe en premier : en bas d'un long panneau, personne ne le voit.
     const rows = [...alerts()]
 
+    const copyButton = (key: string, label: string, command: string) => (
+      <Button
+        key={key}
+        label={label}
+        variant="secondary"
+        onPress={async press => {
+          const isCopied = await $.ui.copy({ text: command, surface: press.surface }).then(r => r.isCopied, () => false)
+          $.ui.toast(isCopied ? t.copied : t.copyFailed(command))
+        }}
+      />
+    )
+
+    /** Un avis de nouvelle version : ce qui est sorti, la commande, et de quoi la copier. */
+    const notice = (key: string, what: string, how: string, command: string) => (
+      <Box flexDirection="column" marginBottom={1}>
+        <Text bold wrap="wrap">{what}</Text>
+        <Text dimColor wrap="wrap">{how}</Text>
+        <Text mono wrap="wrap">{command}</Text>
+        <Box flexDirection="row">{copyButton(key, t.copyCommand, command)}</Box>
+      </Box>
+    )
+
+    if (news.mod) {
+      rows.push(notice('copy-mod', t.newMod(news.mod.latest, news.mod.current), t.newModHow, UPDATE_COMMAND))
+    }
+
+    if (news.site) {
+      rows.push(notice('copy-site', t.newSite(news.site.latest, news.site.current), t.newSiteHow, SITE_UPDATE_COMMAND))
+    }
+
     if (now.fiveHour === null && now.sevenDay === null && now.contextPercent === null) {
       rows.push(<Text dimColor wrap="wrap">{t.noQuota}</Text>)
     }
@@ -1505,7 +1694,14 @@ export const register: Register = on => {
 
     if (data === null) {
       rows.push(title('claude-usage-tracker'))
-      rows.push(<Text dimColor>{t.noTrackerPane}</Text>)
+      rows.push(<Text dimColor wrap="wrap">{t.noTrackerPane}</Text>)
+      rows.push(<Text wrap="wrap">{t.installWhat}</Text>)
+      rows.push(
+        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+          {copyButton('copy-install', t.installCopy, INSTALL_COMMAND)}
+          <Link href={GUIDE_URL} label={t.installGuide} />
+        </Box>,
+      )
     } else {
       const left = windowsLeft(data, now.sevenDay)
 
