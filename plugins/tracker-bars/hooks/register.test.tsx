@@ -92,6 +92,11 @@ test('the pane shows what the tracker recorded', async ($, on) => {
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
+  // L'anneau, avec le même contenu en texte pour qui ne voit pas l'image ; 28 % à mi-fenêtre mènent à 56 %.
+  const ring = await ui.find({ type: 'Svg' })
+  expect(ring?.props.alt).toMatch(/Week 29%, 5h 28%/)
+  expect(await ui.find({ type: 'Text', text: /56%⁵ at the reset/ })).toBeTruthy()
+
   expect((await ui.find({ type: 'Text', text: /Claude Code/ }))?.text).toMatch(/70%/)
   expect((await ui.find({ type: 'Text', text: /full window ≈/ }))?.text).toMatch(/13\.25%⁷/)
   // 71 points de semaine restants, à 13,25 points la fenêtre.
@@ -141,10 +146,16 @@ test('the prompt footer shows the ultra-mini, and the pane keeps its numbers whe
   await foot.unmount()
 
   const pane = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, bodyColumns: 30 } })
-  const five = await pane.find({ type: 'Text', text: /^5h/ })
+  const five = await pane.find({ type: 'Text', text: /5h.*%⁵$/ })
   expect(five?.text).toMatch(/28%⁵$/)
   expect(five?.text.length).toBeLessThanOrEqual(28)
   await pane.unmount()
+
+  // Un terminal ne dessine pas d'image : il garde les barres.
+  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await term.find({ type: 'Svg' })).toBeUndefined()
+  expect((await term.find({ type: 'Text', text: /^5h/ }))?.text).toMatch(/█/)
+  await term.unmount()
 })
 
 test('a promotion does not mix with normal days, and a plan without a 5-hour limit hides that window', async ($, on) => {

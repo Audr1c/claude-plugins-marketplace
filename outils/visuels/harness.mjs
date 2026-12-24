@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 globalThis.h = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) })
 globalThis.Fragment = 'Fragment'
 
-const C = { Box: 'Box', Text: 'Text', Button: 'Button' }
+const C = { Box: 'Box', Text: 'Text', Button: 'Button', Svg: 'Svg' }
 
 // Theme keys follow the app's mode; any other colour is raw.
 const paint = c => (c === 'text' ? 'var(--fg)' : ['error', 'success'].includes(c) ? `var(--${c})` : c)
@@ -32,6 +32,7 @@ const toHtml = node => {
     const cls = ['t', p.mono || glyphs ? 'mono' : '', p.wrap === 'truncate-end' ? 'trunc' : ''].filter(Boolean).join(' ')
     return `<span class="${cls}" style="${st.join(';')}">${kids}</span>`
   }
+  if (node.type === 'Svg') return `<img alt="${esc(p.alt)}" width="${p.width ?? ''}" height="${p.height ?? ''}" src="data:image/svg+xml;base64,${Buffer.from(p.source).toString('base64')}">`
   if (node.type === 'Button') {
     const label = p.label !== undefined ? esc(p.label) : kids
     return `<span class="btn${p.plain ? ' plain' : ''}${p.variant ? ' ' + p.variant : ''}">${label}</span>`

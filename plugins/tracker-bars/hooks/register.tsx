@@ -140,6 +140,8 @@ const EN = {
   resetIn: (d: string) => `resets in ${d}`,
   resetUnknown: 'reset unknown',
   full: (d: string, at: string) => `full · back in ${d}${at ? ` · ${at}` : ''}`,
+  atReset: (v: string) => `at this pace, ${v} at the reset`,
+  ringAlt: (list: string) => `Two rings, week outside and 5 hours inside: ${list}`,
   noQuota: 'No quota figures yet: they arrive with the first reply of the session.',
   overPace: (v: string) => `${v} over pace`,
   underPace: (v: string) => `${v} of slack`,
@@ -219,6 +221,8 @@ const FR: typeof EN = {
   resetIn: d => `reset dans ${d}`,
   resetUnknown: 'reset inconnu',
   full: (d, at) => `plein · reprise dans ${d}${at ? ` · ${at}` : ''}`,
+  atReset: v => `à ce rythme, ${v} au reset`,
+  ringAlt: list => `Deux anneaux, semaine dehors et 5 h dedans : ${list}`,
   noQuota: "Pas encore de chiffres de quota : ils arrivent avec la première réponse de la session.",
   overPace: v => `${v} au-dessus du rythme`,
   underPace: v => `${v} de marge`,
@@ -415,6 +419,95 @@ const fullIn = (w: Window, span: number, now: number): number | null => {
 
   return eta < left ? eta : null
 }
+
+/** Part de la fenêtre utilisée au reset si le rythme reste le même, ou null (même règle que `fullIn` et que CU.outlook du tracker). */
+const endAt = (w: Window, span: number, now: number): number | null => {
+  const left = w.resetsAt ? Date.parse(w.resetsAt) - now : NaN
+  const elapsed = span - left
+
+  return !Number.isFinite(left) || left <= 0 || elapsed < span / 10 || w.percentUsed <= 0 ? null : (w.percentUsed * span) / elapsed
+}
+
+// ---------- l'anneau de claude-usage-tracker (app/web/js/gauge.js), en image ----------
+// Une image ne suit pas le thème de l'app : seulement des couleurs lisibles sur fond clair comme sur fond sombre.
+
+type Ring = { r: number; width: number; used: number; pace: number | null; end: number | null; color: string; isInner: boolean; marks: number[] }
+
+const RING = { x: 150, y: 146, start: 135, sweep: 270, grey: '#8C8981' }
+
+const ringPoint = (v: number, r: number): [number, number] => {
+  const a = ((RING.start + (RING.sweep * Math.max(0, Math.min(100, v))) / 100) * Math.PI) / 180
+
+  return [RING.x + r * Math.cos(a), RING.y + r * Math.sin(a)]
+}
+
+const ringArc = (from: number, to: number, r: number): string => {
+  const [a, b] = [ringPoint(from, r), ringPoint(to, r)]
+
+  return `M${a.map(n => n.toFixed(2)).join(' ')}A${r} ${r} 0 ${(RING.sweep * (to - from)) / 100 > 180 ? 1 : 0} 1 ${b.map(n => n.toFixed(2)).join(' ')}`
+}
+
+const ringLine = (v: number, r0: number, r1: number, color: string, width: number): string => {
+  const [a, b] = [ringPoint(v, r0), ringPoint(v, r1)]
+
+  return `<path d="M${a.map(n => n.toFixed(2)).join(' ')}L${b.map(n => n.toFixed(2)).join(' ')}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`
+}
+
+/** Un anneau : graduations de temps, fond, utilisé, projection en pointillés, repère de rythme. */
+const ringMarkup = (g: Ring): string => {
+  const half = g.width / 2
+  const out = g.isInner ? -1 : 1
+  const gap = (100 * (half + 4)) / (((RING.sweep * Math.PI) / 180) * g.r)
+  const stroke = (d: string, color: string, width: number, rest = '') =>
+    `<path d="${d}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"${rest}/>`
+  const parts = [
+    ...g.marks.map(v => ringLine(v, g.r + out * (half + 4), g.r + out * (half + 10), RING.grey, 1.4)),
+    stroke(ringArc(0, 100, g.r), RING.grey, g.width, ' stroke-opacity=".28"'),
+  ]
+
+  if (g.used > 0.3) {
+    parts.push(stroke(ringArc(0, Math.min(100, g.used), g.r), g.color, g.width))
+  }
+
+  if (g.end !== null && g.used < 100) {
+    const isOver = g.end >= 100
+    const from = g.used + gap
+    const to = isOver ? 100 : g.end - gap * 0.75
+
+    if (to > from) {
+      parts.push(stroke(ringArc(from, to, g.r), g.color, g.width * 0.26, ` stroke-dasharray="0.1 ${(g.width * 0.5).toFixed(1)}"`))
+    }
+
+    if (isOver) {
+      parts.push(ringLine(100, g.r - half - 4, g.r + half + 4, BAD, 5))
+    } else if (g.end - g.used > gap / 2) {
+      const [x, y] = ringPoint(g.end, g.r)
+      parts.push(`<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(g.width * 0.34).toFixed(1)}" stroke="${g.color}" stroke-width="3"/>`)
+    }
+  }
+
+  if (g.pace !== null) {
+    // Le triangle du rythme, du côté des graduations, et son trait en travers de l'anneau.
+    const [tip, base] = [ringPoint(g.pace, g.r + out * (half + 3)), ringPoint(g.pace, g.r + out * (half + 14))]
+    const a = ((RING.start + (RING.sweep * g.pace) / 100) * Math.PI) / 180
+    const [px, py] = [-Math.sin(a) * 6, Math.cos(a) * 6]
+    const at = (x: number, y: number) => `${x.toFixed(2)},${y.toFixed(2)}`
+    parts.push(
+      ringLine(g.pace, g.r - half - 2, g.r + half + 2, RING.grey, 3.4),
+      `<polygon points="${at(tip[0], tip[1])} ${at(base[0] + px, base[1] + py)} ${at(base[0] - px, base[1] - py)}" fill="${RING.grey}"/>`,
+    )
+  }
+
+  return parts.join('')
+}
+
+const ringSvg = (rings: Ring[], center: { text: string; color: string; y: number }[]): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 254" width="300" height="254" fill="none">${rings.map(ringMarkup).join('')}${center
+    .map(
+      c =>
+        `<text x="${RING.x}" y="${c.y}" text-anchor="middle" font-family="Georgia, serif" font-size="36" fill="${c.color}">${c.text}</text>`,
+    )
+    .join('')}</svg>`
 
 // Prix d'un token de chaque type, en « tokens d'entrée » : les rapports de prix publics de l'API,
 // les mêmes que dans claude-usage-tracker (web/js/charts.js). La pondération réelle du quota n'est pas publiée.
@@ -1369,7 +1462,23 @@ export const register: Register = on => {
       const mark = pace(w, span, time)
       const eta = fullIn(w, span, time)
       const isFull = used >= 100 && left !== ''
-      rows.push(level(label, color, w.percentUsed, pct(used, unit), wide, true, mark))
+      const end = endAt(w, span, time)
+
+      if (hasRing) {
+        // La barre est remplacée par l'anneau : la ligne garde le nom, la couleur et le chiffre.
+        rows.push(
+          <Text wrap="truncate-end">
+            <Text color={color}>■ </Text>
+            <Text bold mono>
+              {label.padEnd(10)}
+            </Text>
+            <Text bold>{pct(used, unit)}</Text>
+          </Text>,
+        )
+      } else {
+        rows.push(level(label, color, w.percentUsed, pct(used, unit), wide, true, mark))
+      }
+
       rows.push(
         <Text wrap="wrap">
           {isFull ? (
@@ -1384,6 +1493,7 @@ export const register: Register = on => {
             </Text>
           )}
           {eta === null ? null : <Text color={OVER}>{` · ${t.fullIn(duration(eta))}`}</Text>}
+          {end === null || eta !== null || isFull ? null : <Text dimColor>{` · ${t.atReset(pct(Math.round(end), unit))}`}</Text>}
         </Text>,
       )
     }
@@ -1393,6 +1503,43 @@ export const register: Register = on => {
 
     if (now.fiveHour === null && now.sevenDay === null && now.contextPercent === null) {
       rows.push(<Text dimColor wrap="wrap">{t.noQuota}</Text>)
+    }
+
+    // L'anneau du tracker, partout où une image peut se dessiner (pas dans un terminal : les barres y restent).
+    const hasRing = e.surface !== 'terminal' && (now.fiveHour !== null || now.sevenDay !== null)
+
+    if (e.surface !== 'terminal' && hasRing) {
+      const { Svg } = $.ui.resolve(e)
+      const { fiveHour, sevenDay } = now
+      const ring = (w: Window, span: number, color: string, isInner: boolean, marks: number[]): Ring => ({
+        r: isInner ? 82 : 114,
+        width: 16,
+        used: w.percentUsed,
+        pace: pace(w, span, time),
+        end: endAt(w, span, time),
+        color,
+        isInner,
+        marks,
+      })
+      const seventh = [1, 2, 3, 4, 5, 6].map(d => (d * 100) / 7)
+      const rings = [
+        ...(sevenDay ? [ring(sevenDay, SEVEN_DAYS, CLAY, false, seventh)] : []),
+        ...(fiveHour ? [ring(fiveHour, FIVE_HOURS, BLUE, sevenDay !== null, [20, 40, 60, 80])] : []),
+      ]
+      const figures = [
+        ...(fiveHour ? [{ text: `${clamp(fiveHour.percentUsed)}%`, color: BLUE }] : []),
+        ...(sevenDay ? [{ text: `${clamp(sevenDay.percentUsed)}%`, color: CLAY }] : []),
+      ].map((f, i, all) => ({ ...f, y: all.length === 1 ? RING.y + 12 : RING.y - 8 + i * 40 }))
+      const said = [
+        ...(sevenDay ? [`${t.week} ${pct(clamp(sevenDay.percentUsed))}`] : []),
+        ...(fiveHour ? [`${t.fiveHour} ${pct(clamp(fiveHour.percentUsed))}`] : []),
+      ]
+
+      rows.push(
+        <Box flexDirection="row" justifyContent="center" marginBottom={1}>
+          <Svg source={ringSvg(rings, figures)} alt={t.ringAlt(said.join(', '))} width={300} height={254} />
+        </Box>,
+      )
     }
 
     if (now.fiveHour) {
