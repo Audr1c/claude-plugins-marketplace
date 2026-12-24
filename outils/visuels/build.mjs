@@ -100,9 +100,9 @@ pages['docs/banniere.png'] = page('dark', `
     <div style="font-size:46px;font-weight:700;line-height:1.08">Plugins<br>Claude Code</div>
     <div style="color:var(--dim);font-size:18px;margin-top:14px;line-height:1.45">Barres d'usage au-dessus du prompt et réglages de collaboration, en deux commandes.</div>
     <div style="flex:1"></div>
-    <pre style="background:#141413;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:14.5px;line-height:1.7;color:#F5F4EE"><span style="color:#A6A39A">/plugin marketplace add</span> Audr1c/claude-plugins-marketplace
-<span style="color:#A6A39A">/plugin install</span> <span style="color:#D97757">tracker-bars</span>@audr1c
-<span style="color:#A6A39A">/plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c</pre>
+    <pre style="background:#141413;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:11px;line-height:1.9;color:#F5F4EE"><span style="color:#A6A39A">claude plugin marketplace add</span> Audr1c/claude-plugins-marketplace
+<span style="color:#A6A39A">claude plugin install</span> <span style="color:#D97757">tracker-bars</span>@audr1c
+<span style="color:#A6A39A">claude plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c</pre>
   </div>
   <div style="flex:1;display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0">
     ${card('tracker-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:13.5px">${tb.rythme}</div>`)}

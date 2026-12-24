@@ -42,12 +42,14 @@ A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for
 
 You need the **Claude desktop app**, **Code** tab. Mods do not show in the terminal `claude`.
 
-The plugin is part of the [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace) marketplace. Type these two commands in the prompt to install it:
+The plugin is part of the [claude-plugins-marketplace](https://github.com/Audr1c/claude-plugins-marketplace) marketplace. Run these two commands in a terminal (PowerShell on Windows) to install it:
 
+```bash
+claude plugin marketplace add Audr1c/claude-plugins-marketplace
+claude plugin install tracker-bars@audr1c
 ```
-/plugin marketplace add Audr1c/claude-plugins-marketplace
-/plugin install tracker-bars@audr1c
-```
+
+Then type `/reload-plugins` in Claude Code, or restart the app. If `claude` is not found, [install Claude Code first](https://code.claude.com/docs/en/quickstart). In the desktop app, `/plugin …` only opens the plugins page: use the terminal.
 
 To install from a local copy, replace `Audr1c/claude-plugins-marketplace` with the path of the cloned folder:
 
