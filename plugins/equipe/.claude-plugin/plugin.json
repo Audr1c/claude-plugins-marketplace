@@ -1,0 +1,20 @@
+{
+  "name": "equipe",
+  "version": "0.2.1",
+  "description": "Mode équipe pour tout type de travail : Opus planifie, des agents spécialisés exécutent. Avec un panneau qui montre les agents en direct.",
+  "author": {
+    "name": "Audr1c",
+    "url": "https://github.com/Audr1c"
+  },
+  "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/equipe",
+  "repository": "https://github.com/Audr1c/claude-plugins-marketplace",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "subagents",
+    "collaboration",
+    "mod",
+    "français"
+  ],
+  "types": "./types/index.d.ts"
+}

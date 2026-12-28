@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "audr1c",
-  "description": "Plugins Claude Code d'Audr1c : barres d'usage et réglages de collaboration.",
+  "description": "Plugins Claude Code d'Audr1c : barres d'usage, réglages de collaboration, et équipe d'agents.",
   "owner": {
     "name": "Audr1c"
   },
@@ -27,6 +27,17 @@
       "category": "productivity",
       "source": "./plugins/reglages",
       "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/reglages"
+    },
+    {
+      "name": "equipe",
+      "description": "Mode équipe pour tout type de travail : Opus planifie, des agents spécialisés exécutent. Avec un panneau qui montre les agents en direct.",
+      "version": "0.2.1",
+      "author": {
+        "name": "Audr1c"
+      },
+      "category": "productivity",
+      "source": "./plugins/equipe",
+      "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/equipe"
     }
   ]
 }
