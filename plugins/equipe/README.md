@@ -74,6 +74,8 @@ This file is yours: plugin updates do not touch it. Edit it to change the member
 
 ## Reading the panel
 
+The ⁂ button at the right of the prompt footer opens the panel. Each agent has a compaction limit, and the context bar on its card is a share of that limit.
+
 At the top, a bar splits the tokens by model. The timeline then shows who worked and when: a thick line at work, a thin line while waiting for other agents, nothing the rest of the time. Below, each agent has its card, placed under the one that launched it.
 
 <p align="center">
@@ -90,7 +92,7 @@ At the top, a bar splits the tokens by model. The timeline then shows who worked
 | Alert and task list | the same call failing several times, and the planned steps; only when there are any |
 | Figures | tool calls, tokens written (↑), new tokens read (↓), and tokens re-read from the cache, kept apart |
 | Curve | the last minute: a bump at the end of each response, tokens written above and read below, and one tick per tool call |
-| Context | how much of the model's window is already taken |
+| Context | share of the agent's compaction limit already taken (`autoCompactWindow` in its file: 200k for `coder`, `maker`, `critic` and `ghostwriter`; 150k for `researcher`; 100k for `scout`, `checker` and `writer`) |
 | Last line | modified files, lines added and removed, buttons to collapse the card or open the agent's conversation |
 
 The two halves of the curve have different scales, so their heights cannot be compared. Everywhere else, a token total adds up new tokens read and tokens written, without the cache. A finished agent collapses after 5 seconds, a failed one stays open. Click a collapsed line to open it again. Past 12 open cards, the oldest agents collapse too. At the very bottom, the log keeps the last 1000 events, in pages of 100 (50 past 12 active agents, or outside the desktop app and the terminal). A repeated event stays on one line, with a counter (×2). `/clear` and `/resume` reset the panel.

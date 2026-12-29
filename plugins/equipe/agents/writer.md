@@ -3,6 +3,7 @@ name: writer
 description: Writes or reworks, for team mode, drafts, notes and working documents that will not be handed in as they are, as a first draft or a revision as the lead's task says. Use only when team mode is active.
 model: sonnet
 effort: medium
+autoCompactWindow: 100000
 tools: Agent, Read, Edit, Write, Grep, Glob
 color: pink
 ---

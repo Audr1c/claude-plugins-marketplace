@@ -54,7 +54,7 @@ export type Agent = {
   phase: Phase | null
   /** Effort de la dernière requête, s'il est nommé. */
   effort: string | null
-  /** Tokens de la dernière requête et fenêtre du modèle. */
+  /** Tokens de la dernière requête et limite de l'agent : fenêtre de compaction, à défaut celle du modèle. */
   context: { tokens: number; window: number } | null
   /** 30 périodes au plus : au-delà, les plus anciennes sont fusionnées. */
   spans: Span[]

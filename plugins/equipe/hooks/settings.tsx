@@ -28,9 +28,9 @@ export const colorSettings = (
 
   return (
     <Box flexDirection="column" rowGap={1}>
-      <Box flexDirection="row" justifyContent="space-between">
+      <Box flexDirection="row" justifyContent="space-between" alignItems="center">
         <Text weight="semibold">{tx.colors}</Text>
-        <Button key="colors-close" plain dimColor onPress={close}>
+        <Button key="colors-close" onPress={close}>
           {tx.close}
         </Button>
       </Box>
@@ -39,14 +39,14 @@ export const colorSettings = (
 
         return (
           <Box key={`colors-${name}`} flexDirection="column">
-            <Box flexDirection="row" columnGap={2}>
+            <Box flexDirection="row" alignItems="center" columnGap={2}>
               <Text color={active} weight="semibold">
                 {displayName(lang, name)}
               </Text>
               {/* Une couleur tapée à la main n'a pas de pastille : son code la désigne. */}
               {!SWATCHES.includes(active) && <Text dimColor>✓ {active}</Text>}
               {chosen[name] !== undefined && (
-                <Button key={`default-${name}`} plain dimColor onPress={() => choose(name, null)}>
+                <Button key={`default-${name}`} onPress={() => choose(name, null)}>
                   {tx.byDefault}
                 </Button>
               )}
@@ -64,9 +64,11 @@ export const colorSettings = (
       })}
       {members.length > MEMBERS_MAX && <Text dimColor>{tx.moreMembers(members.length - MEMBERS_MAX)}</Text>}
       {Object.keys(chosen).length > 0 && (
-        <Button key="reset-colors" plain dimColor onPress={reset}>
-          {tx.resetColors}
-        </Button>
+        <Box flexDirection="row">
+          <Button key="reset-colors" onPress={reset}>
+            {tx.resetColors}
+          </Button>
+        </Box>
       )}
     </Box>
   )

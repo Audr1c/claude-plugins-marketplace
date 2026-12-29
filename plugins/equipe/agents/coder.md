@@ -2,6 +2,7 @@
 name: coder
 description: Carries out a precise coding task given by the team mode lead (code, bug fix, refactor, script, plugin). Delegates searches to scout and tests to checker. Use only when team mode is active.
 model: sonnet
+autoCompactWindow: 200000
 tools: Agent, Read, Edit, Write, Bash, Grep, Glob
 color: orange
 ---

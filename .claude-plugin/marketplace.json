@@ -5,17 +5,20 @@
   "owner": {
     "name": "Audr1c"
   },
+  "renames": {
+    "tracker-bars": "usage-bars"
+  },
   "plugins": [
     {
-      "name": "tracker-bars",
-      "description": "Bars above the prompt: 5-hour window, week and context usage with a pace marker, in claude-usage-tracker's colors. English or French.",
-      "version": "0.8.0",
+      "name": "usage-bars",
+      "description": "Bars above the prompt: 5-hour window, week and context usage with a pace marker, in Claude Usage's colors. English or French.",
+      "version": "0.9.0",
       "author": {
         "name": "Audr1c"
       },
       "category": "productivity",
-      "source": "./plugins/tracker-bars",
-      "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/tracker-bars"
+      "source": "./plugins/usage-bars",
+      "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/usage-bars"
     },
     {
       "name": "reglages",
@@ -31,7 +34,7 @@
     {
       "name": "equipe",
       "description": "Team mode for any kind of work: Opus plans, specialized agents do the work, and you can add your own. With a live panel of the agents. English or French.",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "author": {
         "name": "Audr1c"
       },

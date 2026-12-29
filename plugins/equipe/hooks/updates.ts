@@ -1,4 +1,4 @@
-// Les mises à jour, comme dans tracker-bars. Le numéro publié est lu sur GitHub une fois par jour au plus, toutes
+// Les mises à jour, comme dans usage-bars. Le numéro publié est lu sur GitHub une fois par jour au plus, toutes
 // sessions confondues : la date et la réponse sont dans le store. Rien n'est envoyé. La recherche ne fait que prévenir :
 // seul un clic (ou `/equipe-update install`) installe. `off` coupe la recherche quotidienne, pas la recherche à la main.
 import { atom, read, update } from 'claude-code'

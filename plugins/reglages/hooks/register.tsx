@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Axis, Levels } from '../types'
 
-// Palette de claude-usage-tracker, comme le mod tracker-bars.
+// Palette de Claude Usage, comme le mod usage-bars.
 const BLUE = '#6A9BCC'
 const CLAY = '#D97757'
 const VIOLET = '#8B6FB0'

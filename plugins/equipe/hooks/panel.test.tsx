@@ -611,3 +611,31 @@ const fits = async ($: any, on: any, age: number, lang: 'en' | 'fr') => {
   expect((await ui.findAll({ type: 'Svg' })).filter((s: any) => /^(Frise de|Timeline of) /.test(s.props.alt)).length).toBe(8)
   await ui.unmount()
 }
+
+test('le pied du prompt a un bouton qui ouvre le panneau, sans effacer ce que dessinent les autres', async ($: any, on: any) => {
+  const opened: any[] = []
+
+  world(on)
+  on('ui.render', { component: 'SessionMode' }, ($$: any, e: any) => {
+    const { Text } = $$.ui.resolve(e)
+
+    return <Text>dessous</Text>
+  })
+  on('ui.open', (_: any, e: any) => {
+    opened.push(e)
+
+    return { value: { isPlaced: true } }
+  })
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount({ plugin: 'equipe', component: 'SessionMode', requestId: 'mode', surface, props: { modes: [] } })
+
+    expect((await ui.find({ type: 'Text', text: 'dessous' }))?.text).toBe('dessous')
+    expect((await ui.find({ key: 'footer-team' }))?.text).toBe('⁂')
+    await ui.press({ key: 'footer-team' })
+    await ui.unmount()
+  }
+
+  expect(opened.map(e => e.id)).toEqual(['equipe', 'equipe'])
+  expect(opened.map(e => e.title)).toEqual(['Équipe', 'Équipe'])
+})

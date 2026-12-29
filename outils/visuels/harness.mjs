@@ -103,6 +103,8 @@ const handlers = []
 const on = (event, a, b) => {
   const [matcher, fn] = typeof a === 'function' ? [{}, a] : [a, b]
   handlers.push({ event, matcher, fn })
+  // on(...).catch(...): the mod's fallback when its handler fails; here a failure must show, so it is not kept.
+  return { catch: () => {} }
 }
 mod.register(on)
 
@@ -203,7 +205,7 @@ const holder = (node, key) => {
 
 await fire('session.start', {})
 // What session.start reads in the background (the kept language) is there before the first event.
-// sc.timers: also run what it delays (tracker-bars' first update check), then come back to the picture's time.
+// sc.timers: also run what it delays (usage-bars' first update check), then come back to the picture's time.
 if (sc.events || sc.timers) await settled()
 if (sc.timers) clock = sc.now
 for (const ev of sc.events ?? []) await play(ev)

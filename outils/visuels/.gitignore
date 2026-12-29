@@ -1,7 +1,7 @@
 node_modules/
 package-lock.json
 *.tsx
-tracker-bars.mjs
+usage-bars.mjs
 reglages.mjs
 equipe*.mjs
 latest.json

@@ -74,6 +74,8 @@ Ce fichier est à toi : les mises à jour du plugin n'y touchent pas. Modifie-le
 
 ## Lire le panneau
 
+Le bouton ⁂, à droite du pied du prompt, ouvre le panneau. Chaque agent a une limite de compaction, et la barre de contexte de sa carte est une part de cette limite.
+
 En haut, une barre répartit les tokens par modèle. La frise montre ensuite qui a travaillé et quand : un trait épais au travail, un trait fin en attente d'autres agents, rien le reste du temps. Chaque agent a enfin sa carte, rangée sous celui qui l'a lancé.
 
 <p align="center">
@@ -90,7 +92,7 @@ En haut, une barre répartit les tokens par modèle. La frise montre ensuite qui
 | Alerte et liste de tâches | un même appel qui échoue plusieurs fois, et les étapes prévues ; seulement s'il y en a |
 | Chiffres | appels d'outils, tokens écrits (↑), nouveaux tokens lus (↓), et tokens relus du cache, à part |
 | Courbe | la dernière minute : une bosse à la fin de chaque réponse, tokens écrits en haut et lus en bas, et un trait par appel d'outil |
-| Contexte | la part de la fenêtre du modèle déjà occupée |
+| Contexte | la part de la limite de compaction de l'agent déjà occupée (`autoCompactWindow` dans son fichier : 200k pour `coder`, `maker`, `critic` et `ghostwriter` ; 150k pour `researcher` ; 100k pour `scout`, `checker` et `writer`) |
 | Dernière ligne | fichiers modifiés, lignes ajoutées et retirées, boutons pour replier la carte ou ouvrir la conversation de l'agent |
 
 Les hauteurs du haut et du bas de la courbe n'ont pas la même échelle, donc elles ne se comparent pas. Partout ailleurs, un total de tokens additionne les nouveaux tokens lus et les tokens écrits, sans le cache. Un agent terminé se replie au bout de 5 secondes, un échec reste ouvert. Un clic sur une ligne repliée la rouvre. Au-delà de 12 cartes ouvertes, les agents les plus anciens se replient aussi. Tout en bas, le journal garde les 1000 derniers événements, par pages de 100 (50 au-delà de 12 agents actifs, ou ailleurs qu'au bureau et au terminal). Un événement répété reste sur une seule ligne, avec un compteur (×2). `/clear` et `/resume` remettent le panneau à zéro.

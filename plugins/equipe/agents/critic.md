@@ -2,6 +2,7 @@
 name: critic
 description: Reviews a deliverable with fresh eyes for team mode, without modifying anything, with the severity given by the task. Reserved for important deliverables. Use only when team mode is active.
 model: opus
+autoCompactWindow: 200000
 tools: Read, Grep, Glob, Bash
 color: red
 ---

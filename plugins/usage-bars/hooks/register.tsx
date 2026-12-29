@@ -1,9 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Api, Check, Install, Lang, Levels, Promo, Tokens, Tracker, Updates, Variant, Window } from '../types'
+import type { Api, Check, Compaction, Install, Lang, Levels, Promo, Tokens, Tracker, Updates, Variant, Window } from '../types'
 
-// Palette de claude-usage-tracker (app/web/css/style.css).
+// Palette de claude-usage (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
 const BLUE = '#6497CA' // un peu plus soutenu que dans le widget sombre : 3:1 au moins sur fond clair et sur fond sombre
 const CLAY = '#D97757'
@@ -83,24 +83,26 @@ const TICK_MS = 60_000
 const FIVE_HOURS = 5 * 3600_000
 const SEVEN_DAYS = 7 * 24 * 3600_000
 
-const PANE = 'tracker-bars'
+const PANE = 'usage-bars'
 const VARIANTS: Variant[] = ['mini', 'rythme', 'detail', 'off']
 // `rythme` reste le nom interne de la version Pace, gardé dans le store depuis la 0.1.0.
 const ALIASES: Record<string, Variant> = { pace: 'rythme', hidden: 'off' }
 /** Source d'un relevé lu sur le serveur local ; traduite à l'affichage. */
 const LOCAL_SERVER = 'local-server'
 
-const levels = atom({ plugin: 'tracker-bars', key: 'levels' } as const, null)
-const variant = atom({ plugin: 'tracker-bars', key: 'variant' } as const, 'rythme')
+const levels = atom({ plugin: 'usage-bars', key: 'levels' } as const, null)
+// null : pas de fenêtre de compaction sous celle du modèle, compaction automatique coupée, ou pas su.
+const compaction = atom({ plugin: 'usage-bars', key: 'compaction' } as const, null)
+const variant = atom({ plugin: 'usage-bars', key: 'variant' } as const, 'rythme')
 // Compte les clics sur « Ouvrir le tracker » : le bouton change de clé à chaque fois (voir le panneau).
-const siteClicks = atom({ plugin: 'tracker-bars', key: 'siteClicks' } as const, 0)
-const tracker = atom({ plugin: 'tracker-bars', key: 'tracker' } as const, null)
-const updates = atom({ plugin: 'tracker-bars', key: 'updates' } as const, { mod: null, site: null })
-const check = atom({ plugin: 'tracker-bars', key: 'check' } as const, null)
-const install = atom({ plugin: 'tracker-bars', key: 'install' } as const, null)
+const siteClicks = atom({ plugin: 'usage-bars', key: 'siteClicks' } as const, 0)
+const tracker = atom({ plugin: 'usage-bars', key: 'tracker' } as const, null)
+const updates = atom({ plugin: 'usage-bars', key: 'updates' } as const, { mod: null, site: null })
+const check = atom({ plugin: 'usage-bars', key: 'check' } as const, null)
+const install = atom({ plugin: 'usage-bars', key: 'install' } as const, null)
 // Compte les clics sur « Vérifier les mises à jour », pour la même raison que `siteClicks`.
-const checkClicks = atom({ plugin: 'tracker-bars', key: 'checkClicks' } as const, 0)
-const lang = atom({ plugin: 'tracker-bars', key: 'lang' } as const, 'en')
+const checkClicks = atom({ plugin: 'usage-bars', key: 'checkClicks' } as const, 0)
+const lang = atom({ plugin: 'usage-bars', key: 'lang' } as const, 'en')
 
 // ---------- langue ----------
 // Anglais par défaut ; `/bars lang fr` ou le panneau passe en français (gardé dans le store).
@@ -110,13 +112,15 @@ const LANGS: Lang[] = ['en', 'fr']
 const LANG_NAMES: Record<Lang, string> = { en: 'English', fr: 'Français' }
 
 const EN = {
-  paneTitle: 'Claude usage',
+  paneTitle: 'Claude Usage Plugin',
   names: { mini: 'Mini', rythme: 'Pace', detail: 'Detail', off: 'Hidden' } as Record<Variant, string>,
   // Bande
   fiveHour: '5h',
   week: 'Week',
   weekMini: 'Wk',
   context: 'Context',
+  contextSize: (used: string, limit: string, max: string | null) =>
+    `${used} / ${limit} tokens${max === null ? '' : ` · max ${max}`}`,
   margin: 'slack',
   fullIn: (d: string) => `full in ~${d}`,
   left: 'left',
@@ -127,10 +131,11 @@ const EN = {
   trackerLine: (e: string) => `Tracker: ${e}`,
   // Alertes
   toast: (label: string, n: number, unit: string) => `${label}: ${n}${unit} used`,
+  compacted: (before: string, after: string, saved: string) => `Compacted: ${before} → ${after} tokens (−${saved})`,
   toastFive: '5-hour window',
   toastWeek: 'Week',
   // Commande
-  commandDescription: 'Usage bars: pick a version (mini, pace, detail, off), open the panel, set the language or the tracker folder, look for updates',
+  commandDescription: 'Claude Usage Plugin: pick a version (mini, pace, detail, off), open the panel, set the language or the tracker folder, look for updates',
   commandHint: 'mini | pace | detail | off | panel | lang [en|fr] | tracker [path] | update [install|on|off]',
   localServer: 'local server',
   readFrom: (s: string) => `reading from ${s}`,
@@ -166,7 +171,7 @@ const EN = {
   installGuide: 'Installation guide ↗',
   copied: 'Copied. Paste it in a terminal.',
   copyFailed: (c: string) => `Could not copy. Command: ${c}`,
-  newMod: (latest: string, current: string) => `tracker-bars ${latest} is available (you have ${current}).`,
+  newMod: (latest: string, current: string) => `Claude Usage Plugin ${latest} is available (you have ${current}).`,
   newModHow: 'Run this command in a terminal, then /reload-plugins here:',
   newSite: (latest: string, current: string) => `The tracker's version ${latest} is available (you have ${current}).`,
   newSiteHow: "Run this command in the tracker's folder:",
@@ -184,8 +189,8 @@ const EN = {
   isAvailable: (v: string) => `${v} available`,
   checkFailed: 'check failed (offline?)',
   updateTo: (v: string) => `Update to ${v}`,
-  installing: (v: string) => `Installing tracker-bars ${v}…`,
-  installed: (v: string) => `tracker-bars ${v} installed. Type /reload-plugins to use it.`,
+  installing: (v: string) => `Installing Claude Usage Plugin ${v}…`,
+  installed: (v: string) => `Claude Usage Plugin ${v} installed. Type /reload-plugins to use it.`,
   installFailed: (why: string) => `Update failed: ${why}`,
   alreadyInstalling: 'An update is already being installed.',
   localCopy: 'This copy does not come from the marketplace (local folder): update it there.',
@@ -199,12 +204,13 @@ const EN = {
 }
 
 const FR: typeof EN = {
-  paneTitle: 'Usage Claude',
+  paneTitle: 'Plugin Claude Usage',
   names: { mini: 'Mini', rythme: 'Rythme', detail: 'Détail', off: 'Masquée' },
   fiveHour: '5 h',
   week: 'Semaine',
   weekMini: 'Sem',
   context: 'Contexte',
+  contextSize: (used, limit, max) => `${used} / ${limit} tokens${max === null ? '' : ` · max ${max}`}`,
   margin: 'marge',
   fullIn: d => `plein dans ~${d}`,
   left: 'reste',
@@ -214,6 +220,7 @@ const FR: typeof EN = {
   readAgo: d => `relevé il y a ${d}`,
   trackerLine: e => `Tracker : ${e}`,
   toast: (label, n, unit) => `${label} : ${n} ${unit} utilisés`,
+  compacted: (before, after, saved) => `Compacté : ${before} → ${after} tokens (−${saved})`,
   toastFive: 'Fenêtre 5 h',
   toastWeek: 'Semaine',
   commandDescription: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, changer la langue, indiquer le dossier du tracker ou chercher une mise à jour",
@@ -250,7 +257,7 @@ const FR: typeof EN = {
   installGuide: "Guide d'installation ↗",
   copied: 'Copié. Colle-la dans un terminal.',
   copyFailed: c => `Copie impossible. Commande : ${c}`,
-  newMod: (latest, current) => `tracker-bars ${latest} est disponible (tu as la ${current}).`,
+  newMod: (latest, current) => `Plugin Claude Usage ${latest} est disponible (tu as la ${current}).`,
   newModHow: 'Lance cette commande dans un terminal, puis /reload-plugins ici :',
   newSite: (latest, current) => `La version ${latest} du tracker est disponible (tu as la ${current}).`,
   newSiteHow: 'Lance cette commande dans le dossier du tracker :',
@@ -268,8 +275,8 @@ const FR: typeof EN = {
   isAvailable: v => `${v} disponible`,
   checkFailed: 'échec de la vérification (hors ligne ?)',
   updateTo: v => `Mettre à jour vers ${v}`,
-  installing: v => `Installation de tracker-bars ${v}…`,
-  installed: v => `tracker-bars ${v} installée. Tape /reload-plugins pour l'utiliser.`,
+  installing: v => `Installation de Plugin Claude Usage ${v}…`,
+  installed: v => `Plugin Claude Usage ${v} installée. Tape /reload-plugins pour l'utiliser.`,
   installFailed: why => `Échec de la mise à jour : ${why}`,
   alreadyInstalling: 'Une mise à jour est déjà en cours.',
   localCopy: 'Cette copie ne vient pas de la marketplace (dossier local) : mets-la à jour là.',
@@ -320,6 +327,9 @@ const locale = (lang: Lang) => {
 
     return n >= 1e4 ? pct(Math.round(n / 1e3), 'k') : String(Math.round(n))
   }
+
+  /** Une taille en tokens sans espace ni décimale nulle : 400k, 1M. */
+  const short = (n: number): string => count(n).replace(/\s/g, '').replace(/[.,]0(?=M)/, '')
 
   /** « 5 j 2 h », « 1 h 25 », « 45 min » en français ; « 5d 2h », « 1h 25m », « 45m » en anglais. */
   const duration = (ms: number): string => {
@@ -374,7 +384,7 @@ const locale = (lang: Lang) => {
   /** D'où vient le relevé, à afficher. */
   const sourceName = (source: string): string => (source === LOCAL_SERVER ? t.localServer : source)
 
-  return { t, decimal, pct, money, count, duration, shortDuration, shortClock, resetClock, sourceName }
+  return { t, decimal, pct, money, count, short, duration, shortDuration, shortClock, resetClock, sourceName }
 }
 
 const LOCALES = { en: locale('en'), fr: locale('fr') }
@@ -391,7 +401,28 @@ const toLevels = (context: SessionContextUsage, limits: readonly SessionRateLimi
   fiveHour: pick(limits, 'five_hour'),
   sevenDay: pick(limits, 'seven_day'),
   contextPercent: context.percent ?? null,
+  contextTokens: context.tokens,
+  contextWindow: context.window,
 })
+
+/** Relit la fenêtre de compaction (le réglage peut changer en cours de session). `summary` : calcul local, sans requête. */
+const loadCompaction = async ($: EngineInterface): Promise<void> => {
+  let found: Compaction | null = null
+
+  try {
+    const { context } = await $.session.usage({ breakdown: 'summary' })
+    const b = context.breakdown
+
+    if (b && b.isAutoCompactEnabled && b.rawMaxTokens < context.window) {
+      found = { window: b.rawMaxTokens, at: b.autoCompactThreshold ?? b.rawMaxTokens }
+    }
+  } catch {
+    // Pas de repère.
+  }
+
+  await update($, compaction, () => found)
+  $.ui.invalidate('ui.render')
+}
 
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 
@@ -427,7 +458,7 @@ const endAt = (w: Window, span: number, now: number): number | null => {
   return !Number.isFinite(left) || left <= 0 || elapsed < span / 10 || w.percentUsed <= 0 ? null : (w.percentUsed * span) / elapsed
 }
 
-// ---------- l'anneau de claude-usage-tracker (app/web/js/gauge.js), en image ----------
+// ---------- l'anneau de claude-usage (app/web/js/gauge.js), en image ----------
 // Une image ne suit pas le thème de l'app : seulement des couleurs lisibles sur fond clair comme sur fond sombre.
 
 type Ring = { r: number; width: number; used: number; pace: number | null; end: number | null; color: string; isInner: boolean; marks: number[] }
@@ -567,13 +598,15 @@ const shareSvg = (width: number, parts: { value: number; color: string }[]): Dra
 }
 
 /** Une barre de niveau. En image : selon la police, `█` et `▌` n'ont pas la même hauteur, et une barre en caractères se décale. */
-const levelSvg = (width: number, used: number, color: string): Drawing => {
+const levelSvg = (width: number, used: number, color: string, mark: number | null = null): Drawing => {
   const w = (Math.max(0, Math.min(100, used)) / 100) * width
+  // Le repère : un trait de 2 px, dans la couleur de texte du graphique.
+  const line = mark === null ? '' : `<rect x="${n2(Math.min(width - 2, (mark / 100) * width))}" width="2" height="12"/>`
 
   return chartSvg(
     width,
     12,
-    `<rect width="${width}" height="12" rx="3" fill-opacity=".28"/>${w > 0 ? `<rect width="${n2(Math.max(3, w))}" height="12" rx="3" fill="${color}"/>` : ''}`,
+    `<rect width="${width}" height="12" rx="3" fill-opacity=".28"/>${w > 0 ? `<rect width="${n2(Math.max(3, w))}" height="12" rx="3" fill="${color}"/>` : ''}${line}`,
   )
 }
 
@@ -650,7 +683,7 @@ const dotsSvg = (width: number, values: (number | null)[], now: number, unit: (v
 }
 
 // Prix d'un token de chaque type, en « tokens d'entrée » : les rapports de prix publics de l'API,
-// les mêmes que dans claude-usage-tracker (web/js/charts.js). La pondération réelle du quota n'est pas publiée.
+// les mêmes que dans claude-usage (web/js/charts.js). La pondération réelle du quota n'est pas publiée.
 const PRICE = { input: 1, write5: 1.25, write1: 2, read: 0.1, output: 5 }
 
 const costs = (t: Tokens) => {
@@ -678,7 +711,7 @@ const spark = (values: number[]): string => {
     .join('')
 }
 
-// ---------- données de claude-usage-tracker ----------
+// ---------- données de claude-usage ----------
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
@@ -691,7 +724,7 @@ const toTokens = (x: any): Tokens => ({
 })
 
 // ---------- coût au prix de l'API, et valeur d'un point de semaine ----------
-// Même calcul que claude-usage-tracker (app/web/js/apicost.js) : garder les deux pareils.
+// Même calcul que claude-usage (app/web/js/apicost.js) : garder les deux pareils.
 
 /** $ par million de tokens : entrée, sortie, lecture de cache ; écriture de cache à 1,25× (5 min) ou 2× (1 h) l'entrée. */
 const P = (input: number, output: number, read: number) => ({ input, output, read, write5: input * 1.25, write1: input * 2 })
@@ -801,10 +834,10 @@ const toTracker = (text: string, now: number): Tracker => {
   }
 }
 
-// Où trouver le relevé de claude-usage-tracker, dans l'ordre :
+// Où trouver le relevé de claude-usage, dans l'ordre :
 // 1. le dossier choisi avec `/bars tracker <chemin>` (gardé dans le store) ;
 // 2. le serveur local du tracker (run.py start, ou le serveur lancé à la connexion) ;
-// 3. un dossier claude-usage-tracker rangé à côté de celui du mod (copie de développement).
+// 3. un dossier claude-usage (ou son ancien nom) rangé à côté de celui du mod (copie de développement).
 // Un plugin installé par une marketplace est copié dans le cache de Claude Code : seuls 1 et 2 le trouvent.
 const TRACKER_URL = 'http://127.0.0.1:8765/data/latest.json'
 const SITE_URL = 'http://127.0.0.1:8765/web/index.html'
@@ -849,7 +882,10 @@ const findLatest = async ($: EngineInterface): Promise<{ text: string; source: s
     // Serveur arrêté : chemin suivant.
   }
 
-  for (const path of candidates(`${$.plugin.root}/../claude-usage-tracker`)) {
+  // `claude-usage-tracker` : l'ancien nom du dossier, pour les installations existantes.
+  const nextDoor = ['claude-usage', 'claude-usage-tracker'].flatMap(name => candidates(`${$.plugin.root}/../${name}`))
+
+  for (const path of nextDoor) {
     try {
       return { text: await $.fs.read(path), source: path }
     } catch {
@@ -890,17 +926,17 @@ const lastDay = (hourly: [string, number][], now: number): number[] => {
 // Le numéro publié est lu sur GitHub une fois par jour au plus, toutes sessions confondues : la date et la réponse sont
 // dans le store. Rien n'est envoyé. La recherche ne fait que prévenir : seul un clic (ou `/bars update install`) installe.
 // `/bars updates off` coupe la recherche quotidienne ; la recherche à la main reste possible.
-const PLUGIN_NAME = 'tracker-bars'
+const PLUGIN_NAME = 'usage-bars'
 const MARKETPLACE = 'audr1c'
 const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE}`
-const VERSION_URL = 'https://raw.githubusercontent.com/Audr1c/claude-plugins-marketplace/main/plugins/tracker-bars/.claude-plugin/plugin.json'
+const VERSION_URL = 'https://raw.githubusercontent.com/Audr1c/claude-plugins-marketplace/main/plugins/usage-bars/.claude-plugin/plugin.json'
 // Le tracker compare lui-même sa version (une fois par jour, et jamais si on l'a coupé dans ses réglages).
 const SITE_UPDATE_URL = 'http://127.0.0.1:8765/api/v1/update'
 const CHECK_EVERY = 24 * 3600_000
-const GUIDE_URL = 'https://github.com/Audr1c/QuotaClaude#quick-start'
+const GUIDE_URL = 'https://github.com/Audr1c/claude-usage#quick-start'
 // `;` et non `&&` : le PowerShell livré avec Windows ne connaît pas `&&`.
-const INSTALL_COMMAND = 'git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker; python claude-usage-tracker/app/run.py'
-const UPDATE_COMMAND = 'claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c'
+const INSTALL_COMMAND = 'git clone https://github.com/Audr1c/claude-usage.git; python claude-usage/app/run.py'
+const UPDATE_COMMAND = 'claude plugin marketplace update audr1c; claude plugin update usage-bars@audr1c'
 const SITE_UPDATE_COMMAND = 'python app/run.py update'
 
 /** « 0.10.2 » en nombres, ou null pour tout autre texte (une page d'erreur, par exemple). */
@@ -1300,6 +1336,9 @@ export const register: Register = on => {
       // session.measure apportera les chiffres.
     }
 
+    // Différé : le détail du contexte ne doit pas retarder le démarrage.
+    $.clock.after(0, () => loadCompaction($))
+
     await loadTracker($)
     await registerCommand($, await read($, lang))
 
@@ -1319,7 +1358,16 @@ export const register: Register = on => {
   on('session.measure', async ($, e, next) => {
     const before = await read($, levels)
     const after = toLevels(e.context, e.rateLimits)
-    await update($, levels, () => after)
+
+    // Un relevé de quota après un /compact porte encore le contexte d'avant : on garde le chiffre compacté.
+    const memory = before?.compacted
+    const isStale = memory && (e.context.tokens === undefined || e.context.tokens === memory.staleTokens)
+    await update($, levels, () =>
+      isStale
+        ? { ...after, contextPercent: before.contextPercent, contextTokens: before.contextTokens, compacted: memory }
+        : after,
+    )
+    $.clock.after(0, () => loadCompaction($))
 
     const { t } = LOCALES[await read($, lang)]
 
@@ -1336,6 +1384,51 @@ export const register: Register = on => {
 
     return next(e)
   })
+
+  // Un /compact n'est pas un tour : session.measure ne suit pas, et la barre de contexte resterait à l'ancien chiffre.
+  on('session.compact', async ($, e, next) => {
+    const result = await next(e)
+
+    // « precompute » n'installe rien ; la compaction d'un sous-agent (agentId) ne touche pas le contexte affiché.
+    if (e.trigger === 'precompute' || e.agentId !== undefined || result.skip !== undefined) {
+      return result
+    }
+
+    try {
+      // usage().context décrit encore la dernière réponse, d'avant la compaction : seule la taille de fenêtre en est prise.
+      const usage = await $.session.usage()
+      const { window } = usage.context
+      // tokensAfter peut ignorer le prompt système et les outils : ce premier chiffre peut être un peu bas.
+      // Absent : inconnu (barre masquée) jusqu'au prochain session.measure.
+      const contextPercent =
+        result.tokensAfter === undefined || !window ? null : clamp((result.tokensAfter / window) * 100)
+
+      const before = result.tokensBefore ?? usage.context.tokens
+      const after = result.tokensAfter
+      const shrunk = before !== undefined && after !== undefined && after < before ? { before, after } : null
+
+      // Des niveaux vides feraient relire l'ancien chiffre au dessin : on les remplit ici.
+      await update($, levels, was => ({
+        ...(was ?? toLevels(usage.context, usage.rateLimits)),
+        contextPercent,
+        contextTokens: after,
+        contextWindow: window,
+        compacted: { staleTokens: usage.context.tokens, ...shrunk },
+      }))
+      $.ui.invalidate('ui.render')
+      $.clock.after(0, () => loadCompaction($))
+
+      if (shrunk) {
+        const { t, short, pct } = LOCALES[await read($, lang)]
+        const saved = pct(Math.round((1 - shrunk.after / shrunk.before) * 100))
+        $.ui.toast(t.compacted(short(shrunk.before), short(shrunk.after), saved))
+      }
+    } catch {
+      // La compaction prime : session.measure remettra les chiffres à jour.
+    }
+
+    return result
+  }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'bars' }, async ($, e) => {
     const raw = e.args.trim()
@@ -1388,7 +1481,7 @@ export const register: Register = on => {
       const seen = await read($, check)
       const last = await read($, install)
       const done = last?.state === 'done' && (mod === null || !isNewer(mod.latest, last.version)) ? t.installed(last.version) : null
-      const failed = seen?.isFailed ? `${PLUGIN_NAME}: ${t.checkFailed}` : null
+      const failed = seen?.isFailed ? `${t.paneTitle}: ${t.checkFailed}` : null
 
       if (word !== undefined) {
         if (done !== null || mod === null) {
@@ -1411,7 +1504,7 @@ export const register: Register = on => {
       return { text: found.length > 0 ? found.join('\n') : t.upToDate }
     }
 
-    // /bars tracker [chemin | auto] : où lire le relevé de claude-usage-tracker.
+    // /bars tracker [chemin | auto] : où lire le relevé de claude-usage.
     if (arg === 'tracker' || arg.startsWith('tracker ')) {
       const path = raw.slice('tracker'.length).trim().replace(/^["']|["']$/g, '')
 
@@ -1463,7 +1556,8 @@ export const register: Register = on => {
     const data = await read($, tracker)
     const time = await $.clock.now()
     const { Box, Button, Text } = $.ui.resolve(e)
-    const { t, decimal, pct, money, duration, shortDuration, shortClock } = LOCALES[await read($, lang)]
+    const { t, decimal, pct, money, short, duration, shortDuration, shortClock } = LOCALES[await read($, lang)]
+    const compact = await read($, compaction)
     const isMini = which === 'mini'
     const cells = isMini ? 10 : 16
 
@@ -1477,6 +1571,8 @@ export const register: Register = on => {
       mark: number | null,
       note: string,
       eta: number | null = null,
+      // Faux pour le contexte : son repère est la compaction, pas un rythme, donc sans « slack ».
+      isPace = true,
     ) => {
       // Le repère de rythme tient sur une colonne de braille : celle de gauche (⡇) ou de droite (⢸) de sa case,
       // selon l'heure. Si l'utilisé remplit déjà toute la case, le repère la prend entière (⣿).
@@ -1519,7 +1615,7 @@ export const register: Register = on => {
         parts.push(<Text dimColor mono>{note}</Text>)
       }
 
-      if (!isMini && mark !== null) {
+      if (!isMini && isPace && mark !== null) {
         parts.push(
           <Text color={over ? OVER : UNDER} mono>
             {`  ${`${over ? '-' : '+'}${Math.abs(mark - used)}`.padStart(3)}${unit} ${t.margin}`}
@@ -1547,10 +1643,27 @@ export const register: Register = on => {
     const atWidth = Math.max(0, ...resets.map(r => r?.at.length ?? 0))
     const leftWidth = Math.max(0, ...resets.map(r => r?.left.length ?? 0))
 
+    // La taille du contexte, dans la même colonne que les heures de reset :
+    // « 230k/400k (max 1M) » ; après un /compact, « 714k → 33k/400k » jusqu'au prochain relevé.
+    const max = now.contextWindow ?? 0
+    const auto = compact && compact.window < max ? compact : null
+    const limit = auto?.window ?? max
+    const { before, after } = now.compacted ?? {}
+    const size =
+      !max || now.contextPercent === null
+        ? ''
+        : before !== undefined && after !== undefined
+          ? `${short(before)} → ${short(after)}/${short(limit)}`
+          : now.contextTokens === undefined
+            ? ''
+            : `${short(now.contextTokens)}/${short(limit)}${auto ? ` (max ${short(max)})` : ''}`
+    // La colonne prend la largeur du plus large des trois : « slack » et « left » commencent au même endroit.
+    const column = Math.max(atWidth || leftWidth ? atWidth + leftWidth + 3 : 0, size ? size.length + 2 : 0)
+
     const reset = (w: Window, withDay: boolean) => {
       const r = resetParts(w, withDay)
 
-      return r ? `  ${r.at.padStart(atWidth)} ${r.left.padEnd(leftWidth)}` : ''
+      return r ? `  ${r.at.padStart(atWidth)} ${r.left.padEnd(leftWidth)}`.padEnd(column) : ''
     }
 
     const bars = []
@@ -1595,7 +1708,10 @@ export const register: Register = on => {
     )
 
     if (now.contextPercent !== null) {
-      const ctx = bar(isMini ? 'Ctx' : t.context, VIOLET, '%', clamp(now.contextPercent), null, '')
+      // La taille n'est pas montrée en mini (bar() ignore la note).
+      const note = (size ? `  ${size}` : '').padEnd(windows === null ? 0 : column)
+      const mark = auto ? Math.min(100, (auto.at / max) * 100) : null
+      const ctx = bar(isMini ? 'Ctx' : t.context, VIOLET, '%', clamp(now.contextPercent), mark, note, null, false)
 
       bars.push(
         isMini || windows === null ? (
@@ -1721,7 +1837,8 @@ export const register: Register = on => {
     const progress = await read($, install)
     const checks = await read($, checkClicks)
     const currentLang = await read($, lang)
-    const { t, decimal, pct, money, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
+    const { t, decimal, pct, money, short, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
+    const compact = await read($, compaction)
     const isText = e.surface === 'terminal'
     const clicks = await read($, siteClicks)
     const wide = Math.max(10, Math.min(30, e.props.bodyColumns - 20))
@@ -1964,14 +2081,21 @@ export const register: Register = on => {
     if (now.contextPercent !== null) {
       const used = clamp(now.contextPercent)
       const cells = Math.max(6, Math.min(24, e.props.bodyColumns - 22))
-      const { full, empty } = blocks(used, cells)
       const color = used >= HIGH ? BAD : VIOLET
+      const max = now.contextWindow ?? 0
+      const auto = compact && compact.window < max ? compact : null
+      const mark = auto ? Math.min(100, (auto.at / max) * 100) : null
       const name = (
         <Text wrap="truncate-end">
           <Text color={VIOLET}>■ </Text>
           <Text bold mono>{`${t.context.padEnd(e.props.bodyColumns < 52 ? 8 : 9)}${String(used).padStart(3)}%   `}</Text>
-          {isText ? <Text color={color} mono>{full}</Text> : null}
-          {isText ? <Text color={TRACK} mono>{empty}</Text> : null}
+          {isText
+            ? blockRuns(used, mark, cells, color).map(r => (
+                <Text color={r.color} mono>
+                  {r.text}
+                </Text>
+              ))
+            : null}
         </Text>
       )
 
@@ -1979,13 +2103,18 @@ export const register: Register = on => {
         rows.push(name)
       } else {
         const { Svg } = $.ui.resolve(e)
-        const bar = levelSvg(cells * 8, used, color)
+        const bar = levelSvg(cells * 8, used, color, mark)
         rows.push(
           <Box flexDirection="row" alignItems="center">
             {name}
             <Svg source={bar.source} width={bar.width} height={bar.height} alt={`${t.context} : ${pct(used)}`} />
           </Box>,
         )
+      }
+
+      if (max && now.contextTokens !== undefined) {
+        const size = t.contextSize(short(now.contextTokens), short(auto?.window ?? max), auto ? short(max) : null)
+        rows.push(<Text dimColor wrap="truncate-end">{`  ${size}`}</Text>)
       }
     }
 
@@ -1996,7 +2125,7 @@ export const register: Register = on => {
     }
 
     if (data === null) {
-      rows.push(title('claude-usage-tracker'))
+      rows.push(title('Claude Usage'))
       rows.push(<Text dimColor wrap="wrap">{t.noTrackerPane}</Text>)
       rows.push(<Text wrap="wrap">{t.installWhat}</Text>)
       rows.push(
@@ -2075,7 +2204,7 @@ export const register: Register = on => {
     // La ligne discrète des mises à jour : version installée, dernière recherche, résultat.
     const sinceCheck = seen.checkedAt === null ? NaN : time - seen.checkedAt
     const versionLine = [
-      `${PLUGIN_NAME} ${seen.current ?? '?'}`,
+      `${t.paneTitle} ${seen.current ?? '?'}`,
       ...(pendingCheck !== null
         ? [t.checking]
         : seen.checkedAt === null

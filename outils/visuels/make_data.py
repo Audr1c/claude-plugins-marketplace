@@ -67,7 +67,9 @@ json.dump(latest, open("latest.json", "w"), indent=1)
 now_ms = int(NOW.timestamp() * 1000)
 usage = {
     "startedAt": now_ms - 3_600_000,
-    "context": {"window": 200000, "tokens": 74000, "percent": 37},
+    # A 1M window with an auto-compact window of 400k, as `usage({ breakdown: 'summary' })` gives it.
+    "context": {"window": 1_000_000, "tokens": 230_000, "percent": 23,
+                "breakdown": {"rawMaxTokens": 400_000, "autoCompactThreshold": 367_000, "isAutoCompactEnabled": True}},
     "rateLimits": [
         {"kind": "five_hour", "percentUsed": 62, "resetsAt": (NOW + dt.timedelta(hours=2, minutes=35)).isoformat()},
         {"kind": "seven_day", "percentUsed": 44, "resetsAt": (NOW + dt.timedelta(days=3, hours=4)).isoformat()},

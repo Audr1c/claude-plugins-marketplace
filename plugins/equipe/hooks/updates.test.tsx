@@ -158,6 +158,13 @@ test('le panneau montre la version, cherche au clic, et n’installe qu’au sec
 
   expect(await has(ui, /equipe 0\.6\.0 · not checked yet/)).toBe(true)
   expect(await ui.find({ key: 'update-install' })).toBe(undefined)
+  // De vrais boutons : ni `plain` ni grisés.
+  for (const key of ['colors-open', 'update-check-0']) {
+    const button: any = await ui.find({ key })
+
+    expect([button?.props.plain, button?.props.dimColor]).toEqual([undefined, undefined])
+  }
+
   await ui.press({ key: 'update-check-0' })
   await w.clock.advance(100)
   expect(await has(ui, /checked just now · 0\.7\.0 available/)).toBe(true)

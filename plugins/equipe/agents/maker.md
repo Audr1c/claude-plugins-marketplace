@@ -2,6 +2,7 @@
 name: maker
 description: Makes, for team mode, the deliverables that are not software - LaTeX, slides, draw.io or SVG diagrams, study sheets, layout, figures. Use only when team mode is active.
 model: sonnet
+autoCompactWindow: 200000
 tools: Agent, Read, Edit, Write, Bash, Grep, Glob
 color: yellow
 ---

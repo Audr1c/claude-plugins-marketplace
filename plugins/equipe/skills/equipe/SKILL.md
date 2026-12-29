@@ -99,6 +99,8 @@ When they are installed, the matching skills are the reference. I alone speak to
 - An agent does not see the conversation. Each task message contains the goal, the files, the constraints, what is out of scope and the finish criterion.
 - Each call has a short, telling `description`: it is what appears in the panel.
 - Independent tasks start in parallel, but never two agents on the same files.
+- One short task per agent: I split big work into separate tasks rather than giving several to the same agent.
+- A sub-agent's cache lasts 5 minutes. Within that time, I resume the same agent for a small follow-up; after it, I start a new agent with a short summary instead.
 - When an agent stops after the same error twice, I don't send the same task again: I look for the cause, then change approach or ask the user.
 - A question I can answer without research needs no agent.
 
@@ -122,6 +124,7 @@ name: equipe-<name>
 description: <what it does, in one or two sentences>. Use only when team mode is active.
 model: <haiku | sonnet | opus>
 effort: <optional: low | medium | high; otherwise remove this line>
+autoCompactWindow: <optional: 100000 or more; otherwise remove this line>
 tools: <only the tools it needs, e.g. Read, Grep, Glob>
 color: <blue | cyan | orange | yellow | pink | purple | green | red>
 ---
