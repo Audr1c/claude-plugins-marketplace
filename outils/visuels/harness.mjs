@@ -10,7 +10,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 globalThis.h = (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat(Infinity) })
 globalThis.Fragment = 'Fragment'
 
-const C = { Box: 'Box', Text: 'Text', Button: 'Button', Link: 'Link', Svg: 'Svg', Client: 'Client' }
+const C = { Box: 'Box', Text: 'Text', Button: 'Button', Link: 'Link', Svg: 'Svg', Client: 'Client', Select: 'Select' }
 
 // Theme keys follow the app's mode; any other colour is raw.
 const KEYS = { text: 'var(--fg)', inactive: 'var(--dim)', promptBorder: 'var(--line)' }
@@ -23,6 +23,13 @@ const still = svg => svg.replace(/animation:[^;}]*;?/g, '')
 // What a Client module gets besides its props. A still frame: no timer, no motion.
 const surface = () => ({ elements: C, state: undefined, setState: () => {}, every: () => {}, isWindowFocused: true, isMotionReduced: true })
 
+// sc.app: { cell } in px, the app's cell around the icon buttons (equipe). Unset: nothing changes.
+let app
+const kidsOf = n => (n?.children?.length ? n.children : [n?.props?.children].flat()).filter(Boolean)
+// The box of an icon alone, and the button around it: no frame, no margin, as the app draws a plain card.
+const isIconBox = n => n?.type === 'Box' && typeof n.props?.width === 'number' && kidsOf(n).length === 1 && kidsOf(n)[0].type === 'Svg'
+const isIconButton = n => n?.type === 'Button' && kidsOf(n).length === 1 && isIconBox(kidsOf(n)[0])
+
 const toHtml = node => {
   if (node === null || node === undefined || node === false || node === true) return ''
   if (typeof node === 'string' || typeof node === 'number') return esc(node)
@@ -34,7 +41,7 @@ const toHtml = node => {
     const st = []
     if (p.color) st.push(`color:${paint(p.color)}`)
     if (p.backgroundColor) st.push(`background:${p.backgroundColor}`)
-    if (p.bold) st.push('font-weight:700')
+    if (p.bold || p.weight === 'bold') st.push('font-weight:700')
     if (p.italic) st.push('font-style:italic')
     if (p.dimColor) st.push('color:var(--dim)')
     if (p.weight === 'semibold') st.push('font-weight:600')
@@ -46,6 +53,8 @@ const toHtml = node => {
     const cls = ['t', p.mono || glyphs ? 'mono' : '', p.wrap === 'truncate-end' ? 'trunc' : ''].filter(Boolean).join(' ')
     return `<span class="${cls}" style="${st.join(';')}">${kids}</span>`
   }
+  // Drawn by the application: simulated as a frame, the chosen label and a chevron.
+  if (node.type === 'Select') return `<span class="sel">${esc(p.options.find(o => o.value === p.value)?.label ?? p.value)}<i></i></span>`
   if (node.type === 'Client') return toHtml(clients[p.module](p.props, surface()))
   // An image without a width takes the whole line, as the activity curve does in the app.
   if (node.type === 'Svg') return `<img alt="${esc(p.alt)}" width="${p.width ?? ''}" height="${p.height ?? ''}"${p.width === undefined && p.height ? ` style="width:100%;height:${p.height}px"` : ''} src="data:image/svg+xml;base64,${Buffer.from(still(p.source)).toString('base64')}">`
@@ -53,11 +62,12 @@ const toHtml = node => {
   if (node.type === 'Button') {
     // With children, they are what is drawn; the label is then only the accessible name.
     const label = kids || (p.label !== undefined ? esc(p.label) : '')
-    return `<span class="btn${p.plain ? ' plain' : ''}${p.variant ? ' ' + p.variant : ''}${p.dimColor ? ' dim' : ''}">${label}</span>`
+    const fixed = app && isIconButton(node) ? ' style="flex-shrink:0"' : ''
+    return `<span class="btn${p.plain ? ' plain' : ''}${p.variant ? ' ' + p.variant : ''}${p.dimColor ? ' dim' : ''}"${fixed}>${label}</span>`
   }
   if (node.type === 'Box') {
-    const st = [`flex-direction:${p.flexDirection ?? 'column'}`]
-    const u = v => `${v * 0.5}em`
+    const st = [`flex-direction:${p.flexDirection ?? 'row'}`]
+    const u = v => typeof v === 'string' ? ({ xs: '4px', sm: '6px' }[v] ?? '8px') : `${v * 0.5}em`
     if (p.columnGap) st.push(`column-gap:${p.columnGap * 0.6}em`)
     if (p.rowGap) st.push(`row-gap:${u(p.rowGap)}`)
     if (p.gap) st.push(`gap:${u(p.gap)}`)
@@ -66,6 +76,7 @@ const toHtml = node => {
     if (p.paddingX) st.push(`padding-left:${p.paddingX * 0.6}em;padding-right:${p.paddingX * 0.6}em`)
     if (p.paddingY) st.push(`padding-top:${u(p.paddingY)};padding-bottom:${u(p.paddingY)}`)
     if (p.borderStyle || p.borderColor) st.push(`border:1px solid ${p.borderColor ? paint(p.borderColor) : 'var(--line)'};border-radius:6px;padding:.4em .6em`)
+    if (p.alignSelf) st.push(`align-self:${p.alignSelf}`)
     if (p.alignItems) st.push(`align-items:${p.alignItems}`)
     if (p.justifyContent) st.push(`justify-content:${p.justifyContent}`)
     if (p.flexWrap) st.push(`flex-wrap:${p.flexWrap}`)
@@ -78,8 +89,19 @@ const toHtml = node => {
     if (p.position) st.push(`position:${p.position}`)
     if (p.top !== undefined) st.push(`top:${p.top}`)
     if (p.left !== undefined) st.push(`left:${p.left}ch`)
+    if (p.right !== undefined) st.push(`right:${p.right}`)
+    if (p.bottom !== undefined) st.push(`bottom:${p.bottom}`)
+    if (p.paddingRight) st.push(`padding-right:${p.paddingRight * 0.6}em`)
+    if (p.paddingLeft) st.push(`padding-left:${p.paddingLeft * 0.6}em`)
+    if (p.minWidth !== undefined) st.push(`min-width:${typeof p.minWidth === 'number' ? p.minWidth + 'ch' : p.minWidth}`)
     if (p.overflow) st.push(`overflow:${p.overflow}`)
     if (p.width) st.push(`width:${typeof p.width === 'number' ? p.width + 'ch' : p.width}`)
+    // A later declaration wins: the box of the icon buttons, and the room a line keeps for them.
+    if (app && (isIconBox(node) || kidsOf(node).some(isIconButton))) {
+      if (p.columnGap) st.push(`column-gap:${p.columnGap * app.cell}px`)
+      if (typeof p.width === 'number') st.push(`width:${p.width * app.cell}px`)
+    }
+    if (app && p.paddingRight) st.push(`padding-right:${p.paddingRight * app.cell}px`)
     return `<div class="box${p.mono ? ' mono' : ''}" style="${st.join(';')}">${kids}</div>`
   }
   if (typeof node.type === 'function') return toHtml(node.type({ ...p, children: node.children }))
@@ -88,6 +110,7 @@ const toHtml = node => {
 
 const [bundle, scenarioPath] = process.argv.slice(2)
 const sc = JSON.parse(readFileSync(scenarioPath, 'utf8'))
+app = sc.app
 const mod = await import(bundle)
 for (const [name, path] of Object.entries(sc.clients ?? {})) clients[name] = (await import(path)).default
 
@@ -139,10 +162,10 @@ const $ = {
     },
   },
   session: { usage: async () => sc.usage, append: async () => {}, model: async () => sc.model },
-  agent: { list: async () => sc.agents ?? [] },
+  agent: { list: async () => sc.agents ?? [], register: async spec => (log.push(`agent.register ${spec.name} ${spec.autoCompactWindow}`), { dispose: async () => {} }) },
   env: { get: async () => undefined },
   command: { register: async () => {} },
-  ui: { resolve: () => C, invalidate: () => {}, open: async () => {}, toast: () => {} },
+  ui: { resolve: () => C, invalidate: () => {}, open: async () => {}, toast: m => log.push(`toast ${m}`), panes: async () => [] },
 }
 
 const fire = async (event, e, matchOn = {}) => {
@@ -165,14 +188,17 @@ const settled = async () => {
 }
 
 // One recorded event, at its own time, through the mod's handlers; `result` is what the engine answers.
-const play = async ({ at, event, e = {}, result, chunks = [], isPending }) => {
+const play = async ({ at, event, e = {}, result, chunks = [], isPending, took }) => {
   clock = at
   if (event === 'tick') {
     for (const fn of tickers) fn()
   } else if (event === 'turn.step') {
     // A model response is a stream: the handler wraps it, and is read to the end.
     async function* response() {
-      yield* chunks
+      for (const { at: when, ...chunk } of chunks) {
+        if (when !== undefined) clock = when
+        yield chunk
+      }
       return result
     }
     const { fn } = handlers.find(x => x.event === event)
@@ -180,7 +206,10 @@ const play = async ({ at, event, e = {}, result, chunks = [], isPending }) => {
   } else {
     const hs = handlers.filter(x => x.event === event && Object.entries(x.matcher).every(([k, v]) => e[k] === v))
     // isPending: the engine never answers, so the call is still running in the picture.
-    const engine = isPending ? () => new Promise(() => {}) : async () => result ?? {}
+    const engine = isPending ? () => new Promise(() => {}) : async () => {
+      if (took) clock = at + took * 1000
+      return result ?? {}
+    }
     let i = 0
     const next = async ev => (i < hs.length ? hs[i++].fn($, ev, next) : engine(ev))
     const done = next(e)
@@ -227,6 +256,13 @@ for (const s of sc.surfaces) {
   // press: the keys of buttons to press first, through their real handlers.
   for (const key of s.press ?? []) {
     await find(tree, key).props.onPress({})
+    await settled()
+    clock = sc.now
+    tree = await render()
+  }
+  // select: [key, value] pairs chosen in a Select, through its real handler.
+  for (const [key, value] of s.select ?? []) {
+    find(tree, key).props.onSelect(value)
     await settled()
     clock = sc.now
     tree = await render()

@@ -25,6 +25,7 @@ const world = (on: any, kept = new Map<string, unknown>(), isBroken = false) => 
 
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: 's1' }))
+  on('classic.SessionStart', () => ({}))
   on('session.model', () => ({ value: 'claude-opus-5-6' }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }))
   on('agent.list', () => ({ value: [] }))
@@ -145,6 +146,22 @@ const sample = (node: unknown, path: string, into: Map<string, string>) => {
   return into
 }
 
+// Pas de `session.start` : l'état est au défaut, comme après un /clear, et seul le store sait les choix.
+for (const source of ['clear', 'resume'] as const) {
+  test(`après /${source}, la langue et les couleurs gardées sont relues`, async ($: any, on: any) => {
+    const w = world(on, new Map<string, unknown>([['lang', 'fr'], ['colors', { 'equipe:coder': '#123456' }]]))
+
+    await $.classic.SessionStart({ source })
+    await w.clock.advance(100)
+    await spawn($, 'equipe:coder', 'Exporter')
+    const ui = await mount(w, $, 'mobile')
+    const names = (await ui.findAll({ type: 'Text' })).filter((t: any) => t.text === 'Codeur')
+
+    expect(names.length > 0).toBe(true)
+    expect([...new Set(names.map((t: any) => t.props.color))]).toEqual(['#123456'])
+  })
+}
+
 test('les deux langues ont les mêmes textes, tous remplis', () => {
   const en = sample(LOCALES.en, '', new Map())
   const fr = sample(LOCALES.fr, '', new Map())
@@ -161,8 +178,8 @@ test('nombres, durées et pourcentages suivent la langue', () => {
   expect([fr.count(7100), fr.duration(164_000), fr.percent(38)]).toEqual(['7,1 k', '2 min 44', '38 %'])
 })
 
-const FRENCH = /[éèêàçù]|\b(appels?|Attend|Lancé|Terminé|Frise|Contexte|Replier|Voir|écrits|lus|relus|fichiers?|Erreur|sous-agents?|par|fois|Codeur|Contrôleur|Lit|Lance|Modifie)\b/
-const ENGLISH = /\b(calls?|Waiting|Launched|Done|Timeline|Context|Collapse|View|written|read|re-read|files?|Error|subagents?|by|times|Coder|Checker|Reads|Runs|Edits)\b/
+const FRENCH = /[éèêàçù]|\b(appels?|Attend|Lancé|Terminé|Frise|Contexte|Déplier|Replier|Voir|écrits|lus|fichiers?|Erreur|sous-agents?|par|fois|Codeur|Contrôleur|Lit|Lance|Modifie)\b/
+const ENGLISH = /\b(calls?|Waiting|Launched|Done|Timeline|Context|Collapse|Expand|View|written|read|files?|Error|subagents?|by|times|Coder|Checker|Reads|Runs|Edits)\b/
 
 for (const surface of ['desktop', 'terminal', 'mobile']) {
   test(`le panneau est tout en anglais par défaut, tout en français après /equipe lang fr (${surface})`, async ($: any, on: any) => {
@@ -173,15 +190,16 @@ for (const surface of ['desktop', 'terminal', 'mobile']) {
     const english = await read(w, $, surface)
 
     expect(english.match(FRENCH)?.[0]).toBe(undefined)
-    for (const text of ['Coder', 'Checker', 'Traducteur technique', 'Recent events', 'Launched', 'Done', 'Error', 'by Coder', 'Runs boom', '7.1k written', '4.0k read', '351k re-read', '1 file', 'Same failure 2 times: Runs boom']) {
+    for (const text of ['Coder', 'Checker', 'Traducteur technique', 'Log', 'Launched', 'Done', 'Error', 'by Coder', 'Runs boom', '7.1k written', '4.0k read', '351k cache read', '1 file', 'Same failure 2 times: Runs boom']) {
       expect(english).toContain(text)
     }
 
     await run($, 'lang fr')
     const french = await read(w, $, surface)
 
-    expect(french.match(ENGLISH)?.[0]).toBe(undefined)
-    for (const text of ['Codeur', 'Contrôleur', 'Traducteur technique', 'Derniers événements', 'Lancé', 'par Codeur', 'Lance boom', '7,1 k écrits', 'Même échec 2 fois : Lance boom']) {
+    // « cache read » se dit ainsi dans les deux langues.
+    expect(french.replaceAll('cache read', '').match(ENGLISH)?.[0]).toBe(undefined)
+    for (const text of ['Codeur', 'Contrôleur', 'Traducteur technique', 'Log', 'Lancé', 'par Codeur', 'Lance boom', '7,1 k écrits', 'Même échec 2 fois : Lance boom']) {
       expect(french).toContain(text)
     }
   })

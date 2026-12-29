@@ -1,20 +1,24 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Agent, Check, Install, Lang, LogEntry, NewVersion, Phase, Status, Team } from '../types'
+import type { Agent, Brief, Check, Install, Lang, LogEntry, NewVersion, Phase, Prefs, Status, Team } from '../types'
 import { contrast, findRole, isDefaultWord, isHex, parseColor } from './colors'
 import type { Chosen } from './colors'
-import { curveAlt, forgetCurve, keepCurves, keptCurve } from './curve'
+import { forgetCurve, keepCurves, keptCurve } from './curve'
 import { columns } from './entries'
-import { effortBars, facts, figures, isMeasured } from './facts'
+import { bubble, effortBars, facts, figures, isMeasured, stepText } from './facts'
+import { NO_PRESSES, countPress, freshControls } from './fresh'
 import { NAME_WIDTH, ROLE_COLOR, STATUS, colorOf, displayName, isMember, memberColor, modelColor } from './format'
-import { ARROW_UP, GLASSES } from './icons'
+import { BROOM, CHEVRON_DOWN, CHEVRON_UP, GLASSES, SETTINGS } from './icons'
+import { admit, delegation, forgetSlots, release, releaseAgent } from './limit'
+import type { Slot } from './limit'
+import { BRIEF_NOTES, NO_PREFS, REPORT_NOTES, declareWindow, isBrief, isParallel, isReport, isTeamType, limitDeny, windowsFrom } from './prefs'
 import { LOCALES, isLang } from './locales'
-import { EMPTY, LEAD, OTHER, STYLE_NOTE, activeChildren, append, begin, callEnds, callOutcome, callStarts, describeCall, finish, flowed, isActive, isDelegating, modelName, nameOf, needsRedraw, patch, patchKnown, revive, setOpen, settle, shares, suspend, tag, timeline, tokensOf, visibleRows } from './team'
-import { colorSettings } from './settings'
+import { EMPTY, LEAD, OTHER, STYLE_NOTE, activeChildren, append, begin, callEnds, callOutcome, callStarts, describeCall, endThink, excerpt, finish, flowed, foldAll, hear, isActive, isDelegating, isUnnamed, modelName, nameOf, needsRedraw, patch, patchKnown, revive, setOpen, settle, shares, suspend, sweep, tag, think, timeline, tokensOf, visibleRows } from './team'
+import { MEMBERS_MAX, settingsSection } from './settings'
 import { updateLine } from './update-line'
 import { UPDATE_WORDS, answerUpdate, checkUpdates, isBusy, startInstall, watchUpdates } from './updates'
-import type { Note, Row } from './team'
+import type { Heard, Note, Row } from './team'
 import { keepTracks, keptTrack } from './tracks'
 
 const PANE = 'equipe'
@@ -37,24 +41,32 @@ const CROWD = 12
 /** Nom et tâche d'une ligne repliée : elle est tronquée à l'écran, inutile d'en envoyer davantage. */
 const LINE_TEXT = 80
 /** La tâche d'une carte, quand les agents sont nombreux. */
-const CARD_TASK = 100
+const CARD_TASK = 90
+/** Au plus une écriture de l'extrait de pensée par intervalle. */
+const THINK_MS = 1000
 
-const team = atom({ plugin: 'equipe', key: 'team' } as const, EMPTY, { shape: 'team-6' })
+const team = atom({ plugin: 'equipe', key: 'team' } as const, EMPTY, { shape: 'team-7' })
 // À part : le journal est long, l'équipe est réécrite plusieurs fois par réponse.
 const journal = atom({ plugin: 'equipe', key: 'log' } as const, [] as LogEntry[], { shape: 'log-2' })
 const page = atom({ plugin: 'equipe', key: 'page' } as const, 0)
+/** Le balai du journal cache sans rien détruire : seuls les événements après cette heure s'affichent. */
+const logSince = atom({ plugin: 'equipe', key: 'logSince' } as const, 0, { shape: 'since-1' })
 // Anglais par défaut ; `/equipe lang fr` passe en français, gardé dans le store.
 const language = atom({ plugin: 'equipe', key: 'lang' } as const, 'en' as Lang)
 
 const palette = atom({ plugin: 'equipe', key: 'colors' } as const, {} as Chosen)
 const settings = atom({ plugin: 'equipe', key: 'settings' } as const, false)
+/** Ne sert qu'à redessiner : `picked`, plus bas, fait foi. */
+const prefs = atom({ plugin: 'equipe', key: 'prefs' } as const, NO_PREFS, { shape: 'prefs-1' })
+/** Une seule grille de couleurs ouverte à la fois. */
+const grid = atom({ plugin: 'equipe', key: 'grid' } as const, null as string | null)
 const announced = atom({ plugin: 'equipe', key: 'members' } as const, [] as string[])
 // Les mêmes références que dans `updates.ts` : l'application exige qu'elles soient écrites dans le fichier qui les lit.
 const newVersion = atom({ plugin: 'equipe', key: 'update' } as const, null as NewVersion | null)
 const lastCheck = atom({ plugin: 'equipe', key: 'check' } as const, null as Check | null)
 const installState = atom({ plugin: 'equipe', key: 'install' } as const, null as Install | null)
-/** Un bouton cliqué garde le focus, que l'application maintient à l'écran : une nouvelle clé en fait un bouton neuf. */
-const checkClicks = atom({ plugin: 'equipe', key: 'checkClicks' } as const, 0)
+/** Les contrôles déjà utilisés, pour leur donner une nouvelle clé (voir `fresh.ts`). */
+const presses = atom({ plugin: 'equipe', key: 'presses' } as const, NO_PRESSES, { shape: 'presses-1' })
 
 /** L'heure de l'application (les tests peuvent la piloter) ; celle du système à défaut. */
 const timeNow = async ($: EngineInterface) => {
@@ -128,7 +140,7 @@ const flush = async ($: EngineInterface, jobs: Job[]) => {
       }, before)
     })
 
-    keepCurves(new Set(written.agents.filter(a => a.status === 'running').map(a => a.id)))
+    keepCurves(new Set(written.agents.filter(isActive).map(a => a.id)))
     keepTracks(new Set(written.agents.map(a => a.id)))
   })
 
@@ -138,6 +150,7 @@ const flush = async ($: EngineInterface, jobs: Job[]) => {
 
   if (isWiped) {
     await attempt($, () => update($, page, () => 0))
+    await attempt($, () => update($, logSince, () => 0))
   }
 }
 
@@ -303,11 +316,102 @@ const knownMembers = (listed: string[], t: Team, chosen: Chosen) =>
 
 const showSettings = async ($: EngineInterface, isShown: boolean) => {
   try {
+    await update($, grid, () => null)
     await update($, settings, () => isShown)
   } catch {
     // Le panneau reste tel qu'il est.
   }
 }
+
+// ---------- les réglages ----------
+
+/** En mémoire du module : `/clear` vide l'état de la session sans relancer `session.start`. */
+let picked: Prefs = NO_PREFS
+
+const savePrefs = async ($: EngineInterface, change: (p: Prefs) => Prefs) => {
+  picked = change(picked)
+
+  try {
+    await update($, prefs, () => picked)
+  } catch {
+    // L'écran suivra au prochain dessin.
+  }
+}
+
+const choosePref = async <K extends 'report' | 'brief' | 'parallel'>($: EngineInterface, key: K, value: Prefs[K]) => {
+  await savePrefs($, p => ({ ...p, [key]: value }))
+
+  try {
+    await $.store.set(key, value)
+  } catch {
+    // Sans store, le choix vaut pour cette session.
+  }
+}
+
+/** Une redéclaration à la fois : deux choix rapprochés arrivent dans l'ordre. */
+let declaring: Promise<unknown> = Promise.resolve()
+
+/** `size` null : la valeur de la fiche. Rien n'est affiché ni gardé si l'application refuse. */
+const chooseWindow = ($: EngineInterface, type: string, size: number | null) => {
+  const applied = ({ [type]: _, ...others }: Record<string, number>): Record<string, number> => (size === null ? others : { ...others, [type]: size })
+  const done = declaring.then(async () => {
+    try {
+      await declareWindow($, type, size)
+    } catch {
+      const tx = LOCALES[await langNow($)]
+
+      $.ui.toast(tx.windowFailed(tx.roles[type as keyof typeof tx.roles] ?? type))
+
+      return
+    }
+
+    await savePrefs($, p => ({ ...p, windows: applied(p.windows) }))
+
+    try {
+      // Le store est relu : une autre conversation a pu y écrire.
+      await $.store.set('windows', applied(windowsFrom(await $.store.get('windows'))))
+    } catch {
+      // Sans store, le choix vaut pour cette session.
+    }
+  })
+
+  declaring = done.catch(() => undefined)
+
+  return done
+}
+
+/** Attendu au démarrage : un agent lancé dès le premier tour a déjà sa fenêtre. */
+const loadPrefs = async ($: EngineInterface) => {
+  const [report, brief, parallel, stored] = await Promise.all(
+    ['report', 'brief', 'parallel', 'windows'].map(async key => {
+      try {
+        return await $.store.get(key)
+      } catch {
+        return undefined
+      }
+    }),
+  )
+  const windows: Record<string, number> = {}
+
+  for (const [type, size] of Object.entries(windowsFrom(stored))) {
+    try {
+      await declareWindow($, type, size)
+      windows[type] = size
+    } catch {
+      // Cet agent garde sa fiche, et le panneau le montre.
+    }
+  }
+
+  await savePrefs($, () => ({
+    windows,
+    report: isReport(report) ? report : NO_PREFS.report,
+    brief: isBrief(brief) ? brief : NO_PREFS.brief,
+    parallel: isParallel(parallel) ? parallel : NO_PREFS.parallel,
+  }))
+}
+
+/** `told` : la consigne que le lead a reçue en dernier, tant que le mode est actif. */
+const lead: { isOn: boolean; told: Brief } = { isOn: false, told: 'full' }
 
 /** `/equipe color …` et `/equipe-color …` : sans argument, la section du panneau. */
 const answerColor = async ($: EngineInterface, words: string[]) => {
@@ -381,6 +485,8 @@ const misses = new Map<string, number>()
 let isListing = false
 /** Quand redessiner la frise, dont les images ne couvrent qu'une durée limitée. */
 let tracksDue = Infinity
+/** De même pour les courbes, au plus tard à la fin de leur durée de garde. */
+let curvesDue = Infinity
 
 const listAgents = async ($: EngineInterface) => {
   isListing = true
@@ -403,8 +509,9 @@ const sync = async ($: EngineInterface) => {
   const now = await timeNow($)
 
   // Le repli dépend de l'heure : il faut redessiner même si plus rien ne bouge.
-  if (needsRedraw(before, now) || now >= tracksDue) {
+  if (needsRedraw(before, now) || now >= tracksDue || now >= curvesDue) {
     tracksDue = Infinity
+    curvesDue = Infinity
     $.ui.invalidate('ui.render')
   }
 
@@ -466,6 +573,9 @@ const sync = async ($: EngineInterface) => {
     return settle(next, at, note)
   })
 }
+
+/** Numérote les pensées, pour les distinguer d'une requête à l'autre. */
+let thoughts = 0
 
 const PHASES: Record<string, Phase> = { thinking: 'thinking', text: 'text', tool: 'tool', input: 'tool' }
 
@@ -536,6 +646,9 @@ const leadWindow = async ($: EngineInterface) => {
   }
 }
 
+/** La fenêtre choisie au lancement de chaque agent (null : sa fiche) : un changement ne touche pas ceux qui tournent. */
+const launched = new Map<string, number | null>()
+
 /** La limite de l'agent : sa fenêtre de compaction, à défaut celle de son modèle, si l'application la donne. */
 const windowOf = async ($: EngineInterface, id: string) => {
   if (id === LEAD) {
@@ -549,7 +662,9 @@ const windowOf = async ($: EngineInterface, id: string) => {
     return size
   }
 
-  return Math.min((await compactionOf($, info.type)) ?? size, size)
+  const wanted = launched.has(id) ? launched.get(id) : picked.windows[info.type]
+
+  return Math.min(wanted ??(await compactionOf($, info.type)) ?? size, size)
 }
 
 export const register: Register = on => {
@@ -559,6 +674,7 @@ export const register: Register = on => {
       .catch(() => undefined)
       .then(async () => registerCommands($, await langNow($)))
     void loadColors($).catch(() => undefined)
+    await loadPrefs($).catch(() => undefined)
     watchUpdates($)
     startSend = args => sendToSkill($, args)
     startDrain = () => void drain($)
@@ -570,11 +686,25 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // /clear et /resume vident l'état de la session sans relancer `session.start` : la langue et les couleurs sont relues.
+  on('classic.SessionStart', async ($, e, next) => {
+    if (e.source === 'clear' || e.source === 'resume') {
+      // Sans attendre, comme au démarrage.
+      void loadLang($).catch(() => undefined)
+      void loadColors($).catch(() => undefined)
+    }
+
+    return next(e)
+  })
+
   // /clear et /resume changent de conversation : l'équipe repart de zéro.
   on('session.end', async ($, e, next) => {
     if (e.reason === 'clear' || e.reason === 'resume') {
       misses.clear()
       compactions.clear()
+      launched.clear()
+      forgetSlots()
+      lead.isOn = false
       push($, null)
     }
 
@@ -683,6 +813,45 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // ---------- la consigne donnée par le lead ----------
+
+  // Le texte du skill n'arrive que lorsque le mode est demandé : le réglage l'accompagne, sans toucher au fichier.
+  on('skill.prompt', async ($, e, next) => {
+    const result = await next(e)
+
+    if (!isSkill(e.skill)) {
+      return result
+    }
+
+    const asked = /^Request received:[ \t]*(\S*)/m.exec(result.text)?.[1]?.toLowerCase() ?? ''
+
+    if (/^(off|stop|arr[eê]te)$/.test(asked)) {
+      lead.isOn = false
+
+      return result
+    }
+
+    // « add » ajoute un membre ou commence une tâche, seul le lead le sait : la consigne part dans les deux cas, sans effet sur un ajout.
+    lead.isOn = true
+    lead.told = picked.brief
+
+    return lead.told === 'full' ? result : { ...result, text: `${result.text}\n\n${BRIEF_NOTES[lead.told]}` }
+  })
+
+  // Changé en cours de mode : le lead l'apprend avec le message suivant, sans rien d'ajouté à l'écran.
+  on('prompt.submit', async (_$, e, next) => {
+    const { brief } = picked
+
+    // Une commande passe telle quelle : `/equipe` porte déjà le réglage.
+    if (!lead.isOn || e.command !== undefined || lead.told === brief) {
+      return next(e)
+    }
+
+    lead.told = brief
+
+    return next({ ...e, context: [...(e.context ?? []), BRIEF_NOTES[brief]] })
+  })
+
   // ---------- suivre les agents ----------
 
   on('turn.start', async ($, e, next) => {
@@ -704,6 +873,7 @@ export const register: Register = on => {
     const id = e.agentId ?? LEAD
     const status: Status = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'stopped' : 'failed'
 
+    releaseAgent(id)
     push($, (t, now, note) => {
       const known = t.agents.find(a => a.id === id)
 
@@ -730,6 +900,21 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     let input = e
+    let slot: Slot | undefined
+    const isTeam = isTeamType(e.subagentType)
+    const { parallel, report, windows } = picked
+
+    // Une reprise n'est pas refusée : elle peut réveiller un agent qui attend les siens.
+    if (isTeam && !e.resume && parallel > 0) {
+      const asked = { type: e.subagentType, description: e.description, parentId: e.parentAgentId }
+      const got = await admit($, parallel, asked, await timeNow($))
+
+      if (got.slot === undefined) {
+        return { deny: limitDeny(parallel, got.running) }
+      }
+
+      slot = got.slot
+    }
 
     // Les rôles qui écrivent reçoivent le dossier de style, s'il est réglé.
     if (/^equipe:(writer|ghostwriter)$/.test(e.subagentType)) {
@@ -744,11 +929,33 @@ export const register: Register = on => {
       }
     }
 
-    const started = await next(input)
-    const id = started.deny === undefined ? started.agentId : undefined
+    const note = REPORT_NOTES[report]
+
+    if (isTeam && !e.resume && note !== null) {
+      input = { ...input, prompt: `${input.prompt}\n\n${note}` }
+    }
+
+    let id: string | undefined
+    let started: Awaited<ReturnType<typeof next>>
+
+    try {
+      started = await next(input)
+      id = started.deny === undefined ? started.agentId : undefined
+    } finally {
+      // Sans agent, la place est rendue ; avec, elle le suit jusqu'à ce que la liste le montre.
+      if (id === undefined) {
+        release(slot)
+      } else if (slot) {
+        slot.id = id
+      }
+    }
 
     if (id !== undefined) {
       const name = e.subagentType
+
+      if (!e.resume) {
+        launched.set(id, windows[name] ?? null)
+      }
 
       push($, (t, now, note) => {
         const parent = t.agents.find(a => a.id === (e.parentAgentId ?? LEAD))
@@ -782,12 +989,36 @@ export const register: Register = on => {
     return started
   })
 
-  // La réponse du modèle passe telle quelle : on n'en lit que le type des morceaux.
+  // La réponse du modèle passe telle quelle : on n'en lit que le type des morceaux et un court extrait de la pensée, gardé en mémoire de session seulement.
   on('turn.step', async function* ($, e, next) {
     const id = e.agentId ?? LEAD
     const effort = typeof e.effort === 'string' ? e.effort : null
     const write = (fields: Partial<Agent>) => push($, (t, now) => patchKnown(t, id, a => ({ ...a, ...fields, lastAt: now })))
     let phase: Phase | null = null
+    let thought: { step: string; block: number; heard: Heard; sent: string; sentAt: number } | null = null
+
+    const send = () => {
+      if (!thought) {
+        return
+      }
+
+      const { step, heard, sent } = thought
+      const text = excerpt(heard)
+
+      if (text !== '' && text !== sent) {
+        thought.sent = text
+        thought.sentAt = Date.now()
+        push($, (t, now) => think(t, id, now, step, text))
+      }
+    }
+
+    const endThought = () => {
+      if (thought) {
+        send()
+        thought = null
+        push($, (t, now) => endThink(t, id, now))
+      }
+    }
 
     // Un agent donné pour fini qui envoie une requête repart.
     push($, (t, now) => patchKnown(revive(t, id, now), id, a => ({ ...a, phase: null, effort, lastAt: now })))
@@ -820,8 +1051,26 @@ export const register: Register = on => {
         const seen = PHASES[item.value.kind]
 
         if (seen && seen !== phase) {
+          if (phase === 'thinking') {
+            endThought()
+          }
+
           phase = seen
           write({ phase })
+        }
+
+        if (item.value.kind === 'thinking' && item.value.text) {
+          if (thought && thought.block !== item.value.index) {
+            endThought()
+          }
+
+          thought ??= { step: `think:${++thoughts}`, block: item.value.index, heard: { line: '', last: '' }, sent: '', sentAt: 0 }
+          thought.heard = hear(thought.heard, item.value.text)
+
+          // Sans minuterie ni attente : le flux n'est jamais retardé.
+          if (Date.now() - thought.sentAt >= THINK_MS) {
+            send()
+          }
         }
 
         yield item.value
@@ -832,6 +1081,7 @@ export const register: Register = on => {
         void stream.return(undefined as never).catch(() => undefined)
       }
 
+      endThought()
       write({ phase: null })
     }
   })
@@ -846,6 +1096,11 @@ export const register: Register = on => {
     }
 
     push($, (t, now) => callStarts(t, id, now, { id: e.tool_use_id, what, since: now, isAgent: e.tool === 'Agent' }))
+
+    // Pendant qu'il attend l'agent qu'il lance, il ne compte pas dans la limite.
+    if (e.tool === 'Agent') {
+      delegation(id, 1)
+    }
 
     try {
       const ran = await next(e)
@@ -862,6 +1117,10 @@ export const register: Register = on => {
       return ran
     } finally {
       push($, (t, now) => callEnds(t, id, now, e.tool_use_id))
+
+      if (e.tool === 'Agent') {
+        delegation(id, -1)
+      }
     }
   })
 
@@ -895,8 +1154,13 @@ export const register: Register = on => {
     const chosen = await read($, palette)
     /** La couleur choisie l'emporte sur tout. */
     const paint = <T extends { name: string }>(x: T): T => (chosen[x.name] === undefined ? x : { ...x, color: chosen[x.name] })
-    const t = { ...stored, agents: stored.agents.map(paint) }
-    const events = await read($, journal)
+    const now = await timeNow($)
+    // Tant que son nom n'est pas arrivé, un agent ne montre qu'une carte « Agent » et sa consigne brute.
+    const t = { ...stored, agents: stored.agents.filter(a => !isUnnamed(a, now)).map(paint) }
+    const logged = await read($, journal)
+    const since = await read($, logSince)
+    const events = since > 0 ? logged.filter(l => l.at > since) : logged
+    const masked = logged.length - events.length
     // Sans Client, le journal est dessiné dans le panneau : pages plus courtes pour tenir sa limite.
     const isCrowded = t.agents.filter(isActive).length > CROWD
     const perPage = !isCrowded && (e.surface === 'desktop' || e.surface === 'terminal') ? PAGE : PAGE / 2
@@ -907,8 +1171,10 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const ended = t.agents.filter(a => a.id !== LEAD && !isActive(a)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
     const hidden = new Set(ended.slice(KEPT).map(a => a.id))
-    const now = await timeNow($)
-    const rows = visibleRows({ ...t, agents: t.agents.filter(a => !hidden.has(a.id)) }, now)
+    // Les agents balayés gardent leur place parmi les terminés : le balai n'en fait pas remonter de plus anciens.
+    const listed = t.agents.filter(a => !a.isSwept)
+    const older = listed.filter(a => hidden.has(a.id)).length
+    const rows = visibleRows({ ...t, agents: listed.filter(a => !hidden.has(a.id)) }, now)
     const models = shares(t.spent)
     const working = t.agents.filter(a => a.id !== LEAD && a.status === 'running').length
 
@@ -928,13 +1194,92 @@ export const register: Register = on => {
       }
     }
 
+    const fresh = freshControls(await read($, presses), key => update($, presses, p => countPress(p, key)))
+
     const fold = (a: Agent, value: boolean) => {
       forgetCurve(a.id)
       push($, s => setOpen(s, a.id, value))
     }
 
-    /** Un agent replié tient sur une ligne, entièrement cliquable. */
-    const line = ({ agent: a, hidden: below }: Row) => {
+    const isDesktop = e.surface === 'desktop'
+    /** Largeur de chaque bouton à icône, réservée même absent : rien ne bouge. */
+    const slot = isDesktop ? 3 : 2
+    /** Le retrait d'une ligne hors carte, celui du cadre et de sa marge : les boutons tombent au même endroit. */
+    const inset = e.surface === 'terminal' ? 2 : 1
+    const room = 2 * slot + 1
+    /** Sur une carte, le temps finit contre cette place : au bureau une case de plus le détache du balai. */
+    const cardRoom = isDesktop ? room + 1 : room
+
+    /**
+     * Au bureau une icône, en foule un caractère. Le bouton entoure une boîte : le bureau n'y met alors pas de cadre,
+     * et la ligne garde la hauteur d'un texte. Ailleurs, le caractère seul. `label` est lu par les lecteurs d'écran.
+     */
+    const iconButton = (key: string, label: string, source: string, character: string, onPress: () => unknown) => {
+      const control = fresh.button(key, onPress)
+
+      if (e.surface !== 'desktop') {
+        return (
+          <Button {...control} plain dimColor label={label}>
+            <Text>{character}</Text>
+          </Button>
+        )
+      }
+
+      // En foule, au plus court : des espaces élargissent la zone à cliquer, la limite de taille du panneau passe avant.
+      if (isCrowded) {
+        return (
+          <Button {...control} plain dimColor label={label}>
+            <Box>
+              <Text>{` ${character} `}</Text>
+            </Box>
+          </Button>
+        )
+      }
+
+      const { Svg } = $.ui.resolve(e)
+
+      return (
+        <Button {...control} plain label={label}>
+          <Box width={slot} justifyContent="center">
+            <Svg source={source} alt={label} width={14} height={14} />
+          </Box>
+        </Button>
+      )
+    }
+
+    /** « Tout replier ». Au bureau autour d'une boîte, pour la même raison. */
+    const foldEvery = () => (
+      <Button {...fresh.button('fold-all', () => push($, s => foldAll(s, now)))} plain dimColor label={tx.foldAll}>
+        {isDesktop ? (
+          <Box>
+            <Text dimColor>{tx.foldAll}</Text>
+          </Box>
+        ) : (
+          tx.foldAll
+        )}
+      </Button>
+    )
+
+    /** Balai (terminés seulement) puis chevron, au même endroit sur une ligne repliée et sur une carte. */
+    const controls = ({ agent: a, isOpen, below }: Row, isOver = false) => {
+      const name = displayName(lang, a.name)
+
+      // Une seule boîte, calée à droite : la place du balai reste, et le chevron ne bouge pas.
+      // Sur une carte elle est posée par-dessus la première ligne, qui lui laisse la place.
+      const hasBroom = a.id !== LEAD && !isActive(a)
+      const place = isOver ? { position: 'absolute' as const, top: 0, right: 0 } : { width: room, flexShrink: 0, justifyContent: 'flex-end' as const }
+
+      return (
+        <Box {...place} flexDirection="row" columnGap={hasBroom ? 1 : undefined}>
+          {hasBroom && iconButton(`sweep-${a.id}`, tx.sweep(name), BROOM, '⌫', () => push($, s => sweep(s, [a.id, ...below])))}
+          {iconButton(`fold-${a.id}`, `${isOpen ? tx.collapse : tx.expand} ${name}`, isOpen ? CHEVRON_UP : CHEVRON_DOWN, isOpen ? '⌃' : '⌄', () => fold(a, !isOpen))}
+        </Box>
+      )
+    }
+
+    /** Un agent replié tient sur une ligne, cliquable en entier hors de ses boutons. */
+    const line = (row: Row) => {
+      const { agent: a, hidden: below } = row
       const s = STATUS[a.status]
       const tokens = tokensOf(a) || null
       const lasted = tx.duration((a.endedAt ?? now) - a.startedAt)
@@ -943,46 +1288,68 @@ export const register: Register = on => {
       const name = displayName(lang, a.name)
       const task = a.task.replace(/\s+/g, ' ').slice(0, (isCrowded ? LINE_TEXT - 35 : LINE_TEXT) - name.length)
       // Avec beaucoup d'agents, le libellé (celui du téléphone et de VS Code) se passe de la tâche et des chiffres.
-      const label = [`▸ ${s.icon} ${name}${extra}`, ...(isCrowded ? [] : [task, tokens === null ? null : tx.tokens(tx.count(tokens)), lasted])]
+      const label = [`${s.icon} ${name}${extra}`, ...(isCrowded ? [] : [task, tokens === null ? null : tx.tokens(tx.count(tokens)), lasted])]
         .filter(Boolean)
         .join(' · ')
 
+      const whole = (content: any) => (
+        <Box flexDirection="row" alignItems="center" columnGap={1} paddingX={inset}>
+          {/* En colonne, le bouton est étiré sur la largeur au lieu de se réduire à son texte. */}
+          <Box flexDirection="column" alignItems="stretch" flexGrow={1} flexShrink={1} minWidth={0}>
+            <Button {...fresh.button(`line-${a.id}`, () => fold(a, true))} plain label={label}>
+              {content}
+            </Button>
+          </Box>
+          {controls(row)}
+        </Box>
+      )
+
       // Avec beaucoup d'agents, un seul texte, les chiffres avant la tâche pour que la troncature les épargne.
       if (isCrowded) {
-        return (
-          <Button key={`fold-${a.id}`} plain label={label} onPress={() => fold(a, true)}>
-            <Text wrap="truncate-end">
-              <Text color={s.color}>{s.icon}</Text> <Text color={colorOf(a.name, a.color)}>{name}</Text>
-              <Text dimColor>
-                {extra} {figures} {task}
-              </Text>
+        const text = (
+          <Text wrap="truncate-end">
+            <Text color={s.color}>{s.icon}</Text> <Text color={colorOf(a.name, a.color)}>{name}</Text>
+            <Text dimColor>
+              {extra} {figures} {task}
             </Text>
-          </Button>
+          </Text>
+        )
+
+        // En foule, un agent sans balai tient dans un seul bouton, sans chevron dessiné : la limite de taille du panneau passe avant.
+        if (a.id !== LEAD && !isActive(a)) {
+          return whole(text)
+        }
+
+        return (
+          <Box paddingX={inset}>
+            <Button {...fresh.button(`fold-${a.id}`, () => fold(a, true))} plain label={label}>
+              {text}
+            </Button>
+          </Box>
         )
       }
 
-      return (
-        <Button key={`fold-${a.id}`} plain label={label} onPress={() => fold(a, true)}>
-          <Box flexDirection="row" justifyContent="space-between" columnGap={2} width="100%">
-            <Box flexGrow={1} flexShrink={1} minWidth={0}>
-              <Text wrap="truncate-end">
-                <Text dimColor>▸</Text> <Text color={s.color}>{s.icon}</Text> <Text color={colorOf(a.name, a.color)}>{name}</Text>
-                <Text dimColor>
-                  {extra} {task}
-                </Text>
+      return whole(
+        <Box flexDirection="row" justifyContent="space-between" columnGap={2} width="100%" flexGrow={1} minWidth={0}>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Text wrap="truncate-end">
+              <Text color={s.color}>{s.icon}</Text> <Text color={colorOf(a.name, a.color)}>{name}</Text>
+              <Text dimColor>
+                {extra} {task}
               </Text>
-            </Box>
-            <Box flexShrink={0}>
-              <Text dimColor tabular>
-                {figures}
-              </Text>
-            </Box>
+            </Text>
           </Box>
-        </Button>
+          <Box flexShrink={0}>
+            <Text dimColor tabular>
+              {figures}
+            </Text>
+          </Box>
+        </Box>,
       )
     }
 
-    const body = (a: Agent) => {
+    const body = (row: Row) => {
+      const a = row.agent
       const model = modelName(a.model)
 
       if (e.surface === 'desktop' || e.surface === 'terminal') {
@@ -992,54 +1359,79 @@ export const register: Register = on => {
         // La carte ne reçoit que ce qu'elle dessine : le panneau a une taille limitée.
         // La tâche tient sur deux lignes : avec beaucoup d'agents, un peu moins suffit.
         const task = isCrowded ? a.task.slice(0, CARD_TASK) : a.task
-        const agent = { ...a, task, flow: [], spans: [], files: [], active: a.active.slice(-1), recent: hasBars ? a.recent : [], failures: a.failures.filter(f => f.count >= 2).slice(-1) }
+        // En foule, la bulle n'a que l'étape en cours.
+        const steps = isCrowded ? [] : a.steps
+        // Ce que la carte ne lit jamais ne part pas.
+        const { flow, spans, files, parentId, ...drawn } = a
+        const agent = { ...drawn, task,steps, active: a.active.slice(-1), recent: hasBars ? a.recent : [], failures: a.failures.filter(f => f.count >= 2).slice(-1) }
 
-        return <Client key={`card-${a.id}`} module="./card.tsx" width="100%" props={{ lang, agent, model, waitsFor: waitsFor(a), hasBars }} />
+        return (
+          <Box flexDirection="column" position="relative">
+            <Client key={`card-${a.id}`} module="./card.tsx" width="100%" props={{ lang, agent, model, waitsFor: waitsFor(a), hasBars, room: cardRoom }} />
+            {controls(row, true)}
+          </Box>
+        )
       }
 
       // Sans Client (téléphone, VS Code), les mêmes faits, sans mouvement ni chronomètre.
       const s = STATUS[a.status]
+      const steps = isCrowded ? [] : a.steps
+      const done = steps.map((step, i) => ({ text: stepText(lang, step), time: '', isCurrent: isActive(a) && step.until === null && i === steps.length - 1 }))
 
       return (
-        <Box flexDirection="column">
-          <Text>
-            <Text color={s.color}>{s.icon}</Text> <Text color={colorOf(a.name, a.color)}>{displayName(lang, a.name)}</Text>
-            <Text dimColor> {model}</Text>
-            {effortBars({ Box, Text }, a)}
-            <Text dimColor>
-              {' '}
-              · {tx.status[a.status]}
-              {a.endedAt !== null && ` · ${tx.duration(a.endedAt - a.startedAt)}`}
+        <Box flexDirection="column" position="relative">
+          <Box paddingRight={cardRoom}>
+            <Text>
+              <Text color={s.color}>{s.icon}</Text> <Text color={colorOf(a.name, a.color)}>{displayName(lang, a.name)}</Text>
+              <Text dimColor> {model}</Text>
+              {effortBars({ Box, Text }, a)}
+              <Text dimColor>
+                {' '}
+                · {tx.status[a.status]}
+                {a.endedAt !== null && ` · ${tx.duration(a.endedAt - a.startedAt)}`}
+              </Text>
             </Text>
-          </Text>
+          </Box>
           <Text>{a.task}</Text>
+          {done.length > 0 && bubble({ Box, Text }, done, false)}
           {facts({ Box, Text }, a, lang)}
           {isMeasured(a) && figures({ Box, Text }, a, lang)}
+          {controls(row, true)}
         </Box>
       )
     }
 
     let svgLeft = isCrowded ? SVG_MAX / 2 : SVG_MAX
 
-    /** La courbe d'activité, sur toute la largeur ; seul le bureau l'a, avec Svg. */
+    /** La courbe d'activité, sur toute la largeur ; seul le bureau l'a, avec Svg. Elle reste en attente : la carte garde sa hauteur. */
     const curve = (a: Agent) => {
-      if (a.status !== 'running' || e.surface !== 'desktop') {
+      if (!isActive(a) || e.surface !== 'desktop') {
         return null
       }
 
       const { Svg } = $.ui.resolve(e)
       // Beaucoup de courbes à la fois : un point par seconde, pour la limite de taille du panneau.
-      const step = t.agents.filter(x => x.status === 'running').length > 3 ? 1000 : 500
+      const step = t.agents.filter(isActive).length > 3 ? 1000 : 500
+      const keep = (every: number) => keptCurve(a.id, a, now, colorOf(a.name, a.color), every, lang, isMeasured(a))
+      let kept = keep(step)
 
-      const source = keptCurve(a.id, a, now, colorOf(a.name, a.color), step)
+      // Une image gardée d'avant la foule peut être trop longue : la redessiner plutôt que la retirer.
+      if (kept.source.length > svgLeft) {
+        forgetCurve(a.id)
+        kept = keep(1000)
+      }
 
-      if (source.length > svgLeft) {
+      if (kept.source.length > svgLeft) {
+        // Une image qui reviendrait plus tard reculerait : la suivante sera neuve.
+        forgetCurve(a.id)
+
         return null
       }
 
-      svgLeft -= source.length
+      svgLeft -= kept.source.length
+      curvesDue = Math.min(curvesDue, kept.until)
 
-      return <Svg source={source} alt={curveAlt(lang, a, now, isMeasured(a))} height={48} />
+      return <Svg source={kept.source} alt={kept.alt} height={48} />
     }
 
     /** La part de la limite de l'agent occupée par la dernière requête, et les deux nombres en dessous. */
@@ -1075,63 +1467,47 @@ export const register: Register = on => {
       )
     }
 
-    /** La ligne du bas : ce qui a changé à gauche, les boutons à droite. */
+    /** La ligne du bas : ce qui a changé à gauche, la conversation à droite. */
     const footer = (a: Agent) => {
-      let replier = (
-        <Button key={`fold-${a.id}`} plain dimColor onPress={() => fold(a, false)}>
-          ↑ {tx.collapse}
-        </Button>
-      )
       let voir = (
-        <Button key={`view-${a.id}`} plain dimColor onPress={() => view(a)}>
+        <Button {...fresh.button(`view-${a.id}`, () => view(a))} plain dimColor>
           {tx.view}
         </Button>
       )
 
       if (e.surface === 'desktop' && !isCrowded) {
         const { Svg } = $.ui.resolve(e)
-        const content = (source: string, alt: string, word: string) => (
-          <Box flexDirection="row" alignItems="center" columnGap={0.5}>
-            <Svg source={source} alt={alt} width={14} height={14} />
-            <Text dimColor>{word}</Text>
-          </Box>
-        )
 
-        replier = (
-          <Button key={`fold-${a.id}`} plain label={tx.collapse} onPress={() => fold(a, false)}>
-            {content(ARROW_UP, tx.arrowAlt, tx.collapse)}
-          </Button>
-        )
         voir = (
-          <Button key={`view-${a.id}`} plain label={tx.view} onPress={() => view(a)}>
-            {content(GLASSES, tx.glassesAlt, tx.view)}
+          <Button {...fresh.button(`view-${a.id}`, () => view(a))} plain label={tx.view}>
+            <Box flexDirection="row" alignItems="center" columnGap={0.5}>
+              <Svg source={GLASSES} alt={tx.glassesAlt} width={14} height={14} />
+              <Text dimColor>{tx.view}</Text>
+            </Box>
           </Button>
         )
       }
 
       return (
-        <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
-          <Box flexDirection="row" columnGap={1}>
-            {a.files.length > 0 && (
+        <Box flexDirection="row" justifyContent={a.files.length > 0 ? 'space-between' : 'flex-end'} columnGap={2}>
+          {a.files.length > 0 && (
+            <Box flexDirection="row" columnGap={1}>
               <Text dimColor tabular>
                 {tx.files(a.files.length)}
               </Text>
-            )}
-            {a.files.length > 0 && a.added > 0 && (
-              <Text color="success" tabular>
-                +{a.added}
-              </Text>
-            )}
-            {a.files.length > 0 && a.removed > 0 && (
-              <Text color="error" tabular>
-                −{a.removed}
-              </Text>
-            )}
-          </Box>
-          <Box flexDirection="row" columnGap={2}>
-            {replier}
-            {voir}
-          </Box>
+              {a.added > 0 && (
+                <Text color="success" tabular>
+                  +{a.added}
+                </Text>
+              )}
+              {a.removed > 0 && (
+                <Text color="error" tabular>
+                  −{a.removed}
+                </Text>
+              )}
+            </Box>
+          )}
+          {voir}
         </Box>
       )
     }
@@ -1157,7 +1533,7 @@ export const register: Register = on => {
 
     const frieze = () => {
       tracksDue = Infinity
-      const data = timeline(t.agents, now)
+      const data = timeline(listed, now)
 
       if (data === null || (e.surface !== 'desktop' && e.surface !== 'terminal')) {
         return null
@@ -1178,8 +1554,8 @@ export const register: Register = on => {
         <Box flexDirection="column" width="100%">
           {header}
           {data.rows.map(row => {
-            const track = keptTrack(row.id, row.spans, from, now, end, colorOf(row.name, row.color))
             const name = displayName(lang, row.name)
+            const track = keptTrack(row.id, row.spans, from, now, end, colorOf(row.name, row.color), tx.trackAlt(name))
 
             tracksDue = Math.min(tracksDue, track.until)
             svgLeft -= track.source.length
@@ -1218,13 +1594,19 @@ export const register: Register = on => {
       return <Client key="journal" module="./journal.tsx" width="100%" props={{ lang, entries: shown, chosen }} />
     }
 
+    /** Cacher les événements jusqu'à maintenant, ou les remontrer : le journal reste entier. */
+    const hideLog = async (from: number) => {
+      await update($, logSince, () => from)
+      await update($, page, () => 0)
+    }
+
     const pager = () => {
       const go = (to: number) => update($, page, () => to)
 
       return (
         <Box flexDirection="row" columnGap={2}>
           {current < pages - 1 && (
-            <Button key="older" plain dimColor onPress={() => go(current + 1)}>
+            <Button {...fresh.button('older', () => go(current + 1))} plain dimColor>
               {tx.older}
             </Button>
           )}
@@ -1232,7 +1614,7 @@ export const register: Register = on => {
             {tx.range(current * perPage + 1, current * perPage + entries.length, events.length)}
           </Text>
           {current > 0 && (
-            <Button key="newer" plain dimColor onPress={() => go(current - 1)}>
+            <Button {...fresh.button('newer', () => go(current - 1))} plain dimColor>
               {tx.newer}
             </Button>
           )}
@@ -1242,25 +1624,73 @@ export const register: Register = on => {
 
     // La section prend tout le panneau : le reste revient à sa fermeture.
     if (await read($, settings)) {
-      return colorSettings(
-        { Box, Button, Text },
+      // Les courbes quittent l'écran : gardées, elles reculeraient à leur retour.
+      keepCurves(new Set())
+      curvesDue = Infinity
+
+      const elements = $.ui.resolve(e) as { Select: any; Svg?: any }
+      const roles = Object.keys(ROLE_COLOR)
+      const members = knownMembers(await read($, announced), t, chosen)
+      const names = [...roles, ...members.slice(0, MEMBERS_MAX)].filter(isTeamType)
+      const sheets = Object.fromEntries(await Promise.all(names.map(async name => [name, await compactionOf($, name)] as const)))
+
+      await read($, prefs)
+
+      return settingsSection(
+        { Box, Button, Text, Select: elements.Select, ...(e.surface !== 'terminal' && { Svg: elements.Svg }) },
         {
+          fresh,
           lang,
-          roles: Object.keys(ROLE_COLOR),
-          members: knownMembers(await read($, announced), t, chosen),
+          surface: e.surface,
+          columns: e.props.bodyColumns,
+          roles,
+          members,
           chosen,
-          choose: (name, color) => chooseColor($, name, color),
+          grid: await read($, grid),
+          prefs: picked,
+          sheets,
+          choose: async (name, color) => {
+            await update($, grid, () => null)
+            await chooseColor($, name, color)
+          },
+          openGrid: name => update($, grid, () => name),
           reset: () => changeColors($, () => ({})),
+          chooseWindow: (type, size) => chooseWindow($, type, size),
+          chooseReport: value => choosePref($, 'report', value),
+          chooseBrief: value => choosePref($, 'brief', value),
+          chooseParallel: async value => {
+            if (isParallel(value)) {
+              await choosePref($, 'parallel', value)
+            }
+          },
+          chooseLang: to => setLang($, to),
           close: () => showSettings($, false),
         },
       )
     }
 
+    const open = async () => {
+      await showSettings($, true)
+    }
+    let settingsText: any = tx.settings
+
+    // En foule, le texte seul : la limite de taille du panneau passe avant l'icône.
+    if (e.surface === 'desktop' && !isCrowded) {
+      const { Svg } = $.ui.resolve(e)
+
+      settingsText = (
+        <Box flexDirection="row" alignItems="center" columnGap={1}>
+          <Svg source={SETTINGS} alt={tx.settings} width={14} height={14} />
+          <Text>{tx.settings}</Text>
+        </Box>
+      )
+    }
+
     // Dans une rangée : un bouton à cadre ne s'étire pas sur toute la largeur.
-    const openColors = (
+    const openSettings = (
       <Box flexDirection="row">
-        <Button key="colors-open" onPress={() => showSettings($, true)}>
-          {tx.colors}
+        <Button {...fresh.button('settings-open', open)} label={tx.settings}>
+          {settingsText}
         </Button>
       </Box>
     )
@@ -1275,10 +1705,9 @@ export const register: Register = on => {
         seen: await read($, lastCheck),
         progress: await read($, installState),
         ...isBusy(),
-        clicks: await read($, checkClicks),
+        fresh,
         // Sans attendre : la recherche peut durer, le bouton non.
         check: async () => {
-          await update($, checkClicks, n => n + 1)
           $.clock.after(0, () => void checkUpdates($, true))
         },
         install: version => startInstall($, version),
@@ -1295,19 +1724,29 @@ export const register: Register = on => {
         <Box flexDirection="column" rowGap={1}>
           <Text>{tx.noAgent}</Text>
           <Text dimColor>{tx.noAgentHint}</Text>
-          {openColors}
+          {openSettings}
           {updates}
         </Box>
       )
     }
 
+    curvesDue = Infinity
+    // Une carte repliée d'elle-même : sa courbe sera neuve à son retour.
+    rows.filter(row => !row.isOpen).forEach(row => forgetCurve(row.agent.id))
+
     return (
       <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="column">
-          <Text dimColor>
-            {tx.working(working)}
-            {ended.length > 0 && ` · ${tx.finished(ended.length)}`}
-          </Text>
+          {/* Une seule ligne, avec ou sans le bouton : sa disparition ne décale rien. */}
+          <Box flexDirection="row" justifyContent="space-between" columnGap={2} paddingRight={inset}>
+            <Box flexShrink={1} minWidth={0}>
+              <Text dimColor wrap="truncate-end">
+                {tx.working(working)}
+                {ended.length > 0 && ` · ${tx.finished(ended.length)}`}
+              </Text>
+            </Box>
+            {rows.some(row => row.isOpen) && <Box flexShrink={0}>{foldEvery()}</Box>}
+          </Box>
           {models.length > 0 && (
             <Box flexDirection="row" width="100%" height={e.surface === 'terminal' ? 1 : 0.3}>
               {models.map(m => (
@@ -1333,17 +1772,17 @@ export const register: Register = on => {
             const isSpaced = i > 0 && (row.isOpen || rows[i - 1]?.isOpen === true)
 
             return (
-              <Box key={`row-${agent.id}`} flexDirection="column" marginLeft={Math.min(depth, 3) * 2} marginTop={isSpaced ? 1 : 0}>
+              <Box key={`row-${agent.id}`} flexDirection="column" marginLeft={Math.min(depth, 3) * 2 || undefined} marginTop={isSpaced ? 1 : undefined}>
                 {!row.isOpen && line(row)}
                 {row.isOpen && link(agent)}
                 {row.isOpen && (
                   <Box
                     flexDirection="column"
                     borderStyle="round"
-                    borderColor={agent.status === 'failed' ? 'error' : isActive(agent) ? colorOf(agent.name, agent.color) : 'promptBorder'}
+                    borderColor={agent.status === 'failed' ? 'error' : colorOf(agent.name, agent.color)}
                     paddingX={1}
                   >
-                    {body(agent)}
+                    {body(row)}
                     {curve(agent)}
                     {context(agent)}
                     {footer(agent)}
@@ -1353,14 +1792,26 @@ export const register: Register = on => {
             )
           })}
         </Box>
-        {hidden.size > 0 && <Text dimColor>{tx.olderHidden(hidden.size)}</Text>}
+        {older > 0 && <Text dimColor>{tx.olderHidden(older)}</Text>}
         <Box flexDirection="column">
-          <Text weight="semibold">{tx.recentEvents}</Text>
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center" columnGap={1} paddingRight={inset}>
+            <Text weight="semibold">{tx.recentEvents}</Text>
+            <Box flexDirection="row" alignItems="center" columnGap={1}>
+              {masked > 0 && (
+                <Button {...fresh.button('log-restore', () => hideLog(0))} plain dimColor>
+                  {tx.restore(masked)}
+                </Button>
+              )}
+              <Box width={slot} flexShrink={0} justifyContent="center">
+                {events.length > 0 && iconButton('log-clear', tx.clearLog, BROOM, '⌫', async () => hideLog(await timeNow($)))}
+              </Box>
+            </Box>
+          </Box>
           {events.length === 0 && <Text dimColor>{tx.noEvent}</Text>}
           {events.length > 0 && lines()}
           {events.length > perPage && pager()}
         </Box>
-        {openColors}
+        {openSettings}
         {updates}
       </Box>
     )

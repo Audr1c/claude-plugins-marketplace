@@ -1,7 +1,7 @@
 // Les morceaux de carte dessinés par la carte animée et par la carte statique.
 import type { ClientElements } from 'claude-code'
 
-import type { Agent, Lang } from '../types'
+import type { Agent, Lang, Step } from '../types'
 import { GREY, colorOf } from './format'
 import { LOCALES } from './locales'
 import { callText } from './team'
@@ -11,7 +11,7 @@ type Elements = Pick<ClientElements, 'Box' | 'Text'>
 /** Vrai dès qu'une réponse de cet agent a été mesurée. */
 export const isMeasured = (a: Agent) => a.read + a.wrote + a.reread > 0
 
-/** « 14 appels · ↑ 7,1 k écrits · ↓ 39 k lus · 351 k relus », aussi la légende de la courbe. */
+/** « 14 appels · ↑ 7,1 k écrits · ↓ 39 k lus · 351 k cache read », aussi la légende de la courbe. */
 export const figures = ({ Text }: Elements, agent: Agent, lang: Lang) => {
   const tx = LOCALES[lang]
   const calls = tx.calls(agent.toolCalls)
@@ -61,6 +61,45 @@ export const effortBars = ({ Text }: Elements, agent: Agent) => {
     </Text>
   )
 }
+
+/** Gris très léger, lisible sur fond clair comme sombre. */
+const BUBBLE = '#8A8A8A1F'
+
+export const stepText = (lang: Lang, step: Step) => (step.think !== undefined ? LOCALES[lang].thinks(step.think) : step.what ? callText(lang, step.what) : '')
+
+/** Une ligne de la bulle ; null : une place réservée, pour que la carte garde sa hauteur. */
+export type Line = { text: string; time: string; isCurrent: boolean; isWarning?: boolean } | null
+
+/** Ce que l'agent pense et fait, à part : fond léger, chasse fixe, en retrait. Le terminal n'a que le retrait. */
+export const bubble = ({ Box, Text }: Elements, lines: Line[], isTerminal: boolean) => (
+  <Box flexDirection="column" marginLeft={2} marginBottom={isTerminal ? 1 : 0.5} paddingX={1} backgroundColor={isTerminal ? undefined : BUBBLE}>
+    {lines.map(line =>
+      line === null ? (
+        <Text mono> </Text>
+      ) : (
+        <Box flexDirection="row" columnGap={1}>
+          <Box width={1} flexShrink={0}>
+            <Text mono dimColor={!line.isCurrent}>
+              {line.isCurrent ? '›' : '·'}
+            </Text>
+          </Box>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Text mono tabular dimColor={!line.isCurrent} color={line.isWarning ? 'warning' : undefined} maxLines={1} wrap="truncate-end">
+              {line.text}
+            </Text>
+          </Box>
+          {line.time !== '' && (
+            <Box flexShrink={0}>
+              <Text mono tabular dimColor={!line.isCurrent}>
+                {line.time}
+              </Text>
+            </Box>
+          )}
+        </Box>
+      ),
+    )}
+  </Box>
+)
 
 /** L'alerte d'échec répété, puis la liste de tâches. */
 export const facts = ({ Box, Text }: Elements, agent: Agent, lang: Lang) => {

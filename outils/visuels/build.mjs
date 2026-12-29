@@ -49,15 +49,17 @@ const eqScenario = lang => {
   const { files, routes } = published('equipe')
   writeFileSync(`sc-equipe-${lang}.json`, JSON.stringify({
     ...base, files: { ...files, ...sheets }, routes, store: { lang }, ...equipeScenario(base.now, lang),
+    // The app's cell, in px.
+    app: { cell: 10 },
     clients: Object.fromEntries(['card', 'timeline', 'journal', 'link'].map(n => [`./${n}.tsx`, `./equipe-${n}.mjs`])),
     surfaces: [
-      // The writer's card folded by hand, to keep the picture short.
-      surface('pane', { press: ['fold-pl'] }),
+      // fold-ec opens the finished scout, fold-pl folds the running writer to keep the picture short.
+      surface('pane', { press: ['fold-ec', 'fold-pl'] }),
       surface('card', { pick: 'row-co', frame: true }),
       // The banner's timeline leaves out the added member, to fit its card.
       surface('frise', { pick: 'timeline', parent: true, without: 'track-tr' }),
-      // Last: it leaves the pane on its Colors section.
-      surface('colors', { press: ['colors-open'] }),
+      // Last: it leaves the pane on its Settings, the coder's colour grid open and its context window set to 300k.
+      surface('settings', { press: ['settings-open', 'color-equipe:coder'], select: [['window-equipe:coder', '300000']] }),
     ],
   }))
   return run('./equipe.mjs', `sc-equipe-${lang}.json`)
@@ -103,6 +105,8 @@ body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-se
 .eq .btn:not(.plain) { font-size:.92em; padding:.1em .7em; }
 .eq .btn.dim { color:var(--dim); }
 .eq img { flex-shrink:0; }
+.sel { display:inline-flex; align-items:center; gap:.9em; white-space:pre; border:1px solid var(--line); border-radius:6px; padding:.1em .7em; background:var(--soft); }
+.sel i { width:6px; height:6px; border:solid var(--dim); border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); }
 .zoom { zoom:1.5; font-size:14px; line-height:1.5; padding:14px 16px; }
 .hl { display:inline-flex; outline:2px solid #D97757; outline-offset:3px; border-radius:8px; }
 `
@@ -119,7 +123,7 @@ const window_ = (inner, title = 'Claude · Code') => `<div class="win"><div clas
 const eqWindow = (theme, render, title) => page(theme, window_(`<div class="side eq" style="border:none"><div class="body">${render.pane}</div></div>`, title), 616)
 const eqCard = (theme, render) => page(theme, `<div class="win side eq zoom" style="width:470px">${render.card}</div>`, 761)
 
-const eqColors = (theme, render, title) => page(theme, window_(`<div class="side eq" style="border:none"><div class="body">${render.colors}</div></div>`, title), 616)
+const eqSettings = (theme, render, title) => page(theme, window_(`<div class="side eq" style="border:none"><div class="body">${render.settings}</div></div>`, title), 616)
 
 const pages = {
   // equipe, en anglais (README.md)
@@ -127,15 +131,15 @@ const pages = {
   'plugins/equipe/docs/en/panel-dark.png': eqWindow('dark', eqEn, 'Team'),
   'plugins/equipe/docs/en/card-light.png': eqCard('light', eqEn),
   'plugins/equipe/docs/en/card-dark.png': eqCard('dark', eqEn),
-  'plugins/equipe/docs/en/colors-light.png': eqColors('light', eqEn, 'Team'),
-  'plugins/equipe/docs/en/colors-dark.png': eqColors('dark', eqEn, 'Team'),
+  'plugins/equipe/docs/en/settings-light.png': eqSettings('light', eqEn, 'Team'),
+  'plugins/equipe/docs/en/settings-dark.png': eqSettings('dark', eqEn, 'Team'),
   // equipe, en français (README.fr.md)
   'plugins/equipe/docs/panneau-clair.png': eqWindow('light', eq, 'Équipe'),
   'plugins/equipe/docs/panneau-sombre.png': eqWindow('dark', eq, 'Équipe'),
   'plugins/equipe/docs/carte-clair.png': eqCard('light', eq),
   'plugins/equipe/docs/carte-sombre.png': eqCard('dark', eq),
-  'plugins/equipe/docs/couleurs-clair.png': eqColors('light', eq, 'Équipe'),
-  'plugins/equipe/docs/couleurs-sombre.png': eqColors('dark', eq, 'Équipe'),
+  'plugins/equipe/docs/parametres-clair.png': eqSettings('light', eq, 'Équipe'),
+  'plugins/equipe/docs/parametres-sombre.png': eqSettings('dark', eq, 'Équipe'),
   // usage-bars, en anglais (README.md)
   'plugins/usage-bars/docs/en/band-light.png': page('light', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
   'plugins/usage-bars/docs/en/band-dark.png': page('dark', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),

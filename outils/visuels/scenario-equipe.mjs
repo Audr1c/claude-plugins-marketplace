@@ -100,11 +100,11 @@ export const equipeScenario = (now, lang) => {
 
   const scout = tally()
   step(12, 'ec', 'low', 3_900, 260, 0, scout)
-  tool(14, 'ec', 'Grep', { pattern: 'export' })
+  tool(14, 'ec', 'Grep', { pattern: 'export' }, { took: 7 })
   step(22, 'ec', 'low', 4_800, 310, 3_900, scout)
-  read(24, 'ec', 'src/reports/export.ts')
+  tool(24, 'ec', 'Read', { file_path: '/demo/src/reports/export.ts' }, { took: 8 })
   step(33, 'ec', 'low', 3_100, 540, 8_700, scout)
-  complete(52, 'ec', 'haiku', scout)
+  complete(52, 'ec', 'haiku', scout, lang === 'fr' ? "L'export existant est dans src/reports/export.ts." : 'The existing export is in src/reports/export.ts.')
 
   const language = tally()
   step(16, 'tr', 'medium', 6_800, 420, 0, language)
@@ -158,10 +158,14 @@ export const equipeScenario = (now, lang) => {
   work(222, 1_100, 310, s => bash(s, 'co', tx.types))
   work(227, 2_900, 880, s => edit(s, 'co', 'src/export/csv.ts', 7, 2))
   work(233, 800, 240, s => read(s, 'co', 'tests/csv.test.ts'))
-  work(238, 1_900, 760, s => edit(s, 'co', 'tests/csv.test.ts', 11))
+  work(236, 1_900, 760, s => tool(s, 'co', 'Edit', { file_path: '/demo/tests/csv.test.ts' }, { took: 2, result: { result: { filePath: '/demo/tests/csv.test.ts', structuredPatch: [{ lines: Array(11).fill('+ ') }] } } }))
   // The last response fills the context to 83k of the coder's 200k; its call is still running in the picture.
   const rest = 83_000 - cached - 2_600 - 640
-  step(244, 'co', 'medium', 2_600, 640, cached + rest, code)
+  step(240, 'co', 'medium', 2_600, 640, cached + rest, code)
+  events[events.length - 1].chunks = [
+    { kind: 'thinking', index: 0, text: lang === 'fr' ? "reprendre l'en-tête existant\n" : 'reuse the existing header\n' },
+    { kind: 'tool', at: START + 244_000 },
+  ]
   tool(246, 'co', 'Edit', { file_path: '/demo/src/export/csv.ts' }, { isPending: true })
 
   const check = tally()

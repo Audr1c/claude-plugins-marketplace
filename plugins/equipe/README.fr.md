@@ -6,12 +6,19 @@ Un mode de travail en équipe pour Claude Code : Claude planifie et délègue à
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/panneau-sombre.png">
-    <img src="docs/panneau-clair.png" width="460" alt="Le panneau Équipe : tokens par modèle, frise des agents, leurs cartes, derniers événements, et un membre ajouté, Traducteur">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/equipe-sombre.png">
+    <img src="docs/equipe-clair.png" width="760" alt="Dessin de l'équipe au travail, chaque membre à son bureau. Tu donnes une tâche, Ajoute un export CSV, au lead, qui planifie et relit. Le lead délègue à l'éclaireur, au chercheur, à l'artisan, à la plume, au prête-plume, au critique et au codeur, et chacun lui rend son travail. Le codeur délègue les tests au contrôleur.">
   </picture>
 </p>
 
-<sub>Images rendues à partir du code du mod, avec des données fictives (voir [outils/visuels](../../outils/visuels)).</sub>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panneau-sombre.png">
+    <img src="docs/panneau-clair.png" width="460" alt="Le panneau Équipe : tokens par modèle, frise des agents, leurs cartes avec les étapes de chacun, le log, et un membre ajouté, Traducteur">
+  </picture>
+</p>
+
+<sub>À part le dessin de l'équipe, les images sont rendues à partir du code du mod, avec des données fictives (voir [outils/visuels](../../outils/visuels)).</sub>
 
 ## Installation
 
@@ -33,7 +40,7 @@ Puis tape `/reload-plugins` dans Claude Code, ou redémarre l'application. Si `c
 | `/equipe-add <membre>` | ajoute un membre à ton équipe |
 | `/equipe-panel` | ouvre le panneau seul, qui suit aussi les sous-agents lancés hors du mode |
 | `/equipe-lang fr` · `en` | choisit la langue du panneau |
-| `/equipe-color` | change les [couleurs](#couleurs) de l'équipe |
+| `/equipe-color` | ouvre les [paramètres](#paramètres), ou change une couleur |
 | `/equipe-update` | cherche une [nouvelle version](#mises-à-jour) |
 
 Claude Code propose ces commandes dans son menu quand tu tapes `/equipe`. Les formes avec une espace (`/equipe add …`, `/equipe off`, etc.) marchent aussi.
@@ -81,38 +88,53 @@ En haut, une barre répartit les tokens par modèle. La frise montre ensuite qui
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/carte-sombre.png">
-    <img src="docs/carte-clair.png" width="560" alt="La carte d'un agent : modèle, effort, durée, tâche, action en cours, appels et tokens, courbe, contexte, fichiers modifiés">
+    <img src="docs/carte-clair.png" width="560" alt="La carte d'un agent : modèle, effort, durée, un chevron pour la replier, tâche, une bulle avec les deux dernières étapes et celle en cours, appels et tokens, courbe, contexte, fichiers modifiés">
   </picture>
 </p>
 
 | Sur la carte | Ce que ça dit |
 |---|---|
 | Première ligne | état, nom, modèle, effort (de une barre pour low à cinq pour max) et durée |
-| Tâche, puis action | ce qu'on lui a confié, et ce qu'il fait en ce moment |
+| Tâche, puis bulle d'activité | ce qu'on lui a confié, puis ses deux dernières étapes avec leur durée, et celle en cours ; quand l'agent réfléchit, l'étape est un court extrait de ce qu'il pense |
 | Alerte et liste de tâches | un même appel qui échoue plusieurs fois, et les étapes prévues ; seulement s'il y en a |
-| Chiffres | appels d'outils, tokens écrits (↑), nouveaux tokens lus (↓), et tokens relus du cache, à part |
+| Chiffres | appels d'outils, tokens écrits (↑), nouveaux tokens lus (↓), et tokens lus dans le cache (« cache read »), à part |
 | Courbe | la dernière minute : une bosse à la fin de chaque réponse, tokens écrits en haut et lus en bas, et un trait par appel d'outil |
-| Contexte | la part de la limite de compaction de l'agent déjà occupée (`autoCompactWindow` dans son fichier : 200k pour `coder`, `maker`, `critic` et `ghostwriter` ; 150k pour `researcher` ; 100k pour `scout`, `checker` et `writer`) |
-| Dernière ligne | fichiers modifiés, lignes ajoutées et retirées, boutons pour replier la carte ou ouvrir la conversation de l'agent |
+| Contexte | la part de la limite de compaction de l'agent déjà occupée : le contexte max choisi dans les [paramètres](#paramètres) ou, par défaut, celui de son fichier (`autoCompactWindow` : 200k pour `coder`, `maker`, `critic` et `ghostwriter` ; 150k pour `researcher` ; 100k pour `scout`, `checker` et `writer`) |
+| Dernière ligne | fichiers modifiés, lignes ajoutées et retirées, bouton pour ouvrir la conversation de l'agent |
 
-Les hauteurs du haut et du bas de la courbe n'ont pas la même échelle, donc elles ne se comparent pas. Partout ailleurs, un total de tokens additionne les nouveaux tokens lus et les tokens écrits, sans le cache. Un agent terminé se replie au bout de 5 secondes, un échec reste ouvert. Un clic sur une ligne repliée la rouvre. Au-delà de 12 cartes ouvertes, les agents les plus anciens se replient aussi. Tout en bas, le journal garde les 1000 derniers événements, par pages de 100 (50 au-delà de 12 agents actifs, ou ailleurs qu'au bureau et au terminal). Un événement répété reste sur une seule ligne, avec un compteur (×2). `/clear` et `/resume` remettent le panneau à zéro.
+Les hauteurs du haut et du bas de la courbe n'ont pas la même échelle, donc elles ne se comparent pas. Partout ailleurs, un total de tokens additionne les nouveaux tokens lus et les tokens écrits, sans le cache.
 
-## Couleurs
+Un agent terminé se replie au bout de 5 secondes, un échec reste ouvert. Le chevron en haut à droite ouvre ou replie une carte, et un clic sur une ligne repliée la rouvre. En haut du panneau, « Tout replier » replie toutes les cartes d'un coup, y compris celles des agents au travail ; un agent lancé ensuite s'ouvre normalement. Au-delà de 12 cartes ouvertes, les agents les plus anciens se replient aussi. Quand un agent a fini, un balai à côté du chevron le retire du panneau ; ses tokens restent comptés.
 
-`/equipe-color`, ou le bouton « Couleurs » en bas du panneau, ouvre une section avec une rangée de pastilles pour chaque rôle et chaque membre : clique sur l'une d'elles pour la choisir, et sur « Par défaut » pour revenir en arrière. Tes choix sont gardés sur ton ordinateur, d'une conversation à l'autre. La même chose marche par commande :
+Sous les cartes, le log garde les 1000 derniers événements, par pages de 100 (50 au-delà de 12 agents actifs, ou ailleurs qu'au bureau et au terminal). Un événement répété reste sur une seule ligne, avec un compteur (×2). Le log a son propre balai, qui vide l'affichage sans rien effacer ; un bouton permet ensuite de réafficher les événements cachés. `/clear` et `/resume` remettent le panneau à zéro.
+
+## Paramètres
+
+Le bouton « Paramètres » en bas du panneau, ou `/equipe-color`, ouvre cette page :
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/parametres-sombre.png">
+    <img src="docs/parametres-clair.png" width="460" alt="La page Paramètres du panneau : contexte max et couleur de chaque rôle, puis le rapport rendu au lead, la consigne donnée par le lead, le nombre d'agents en parallèle, et la langue">
+  </picture>
+</p>
+
+| Réglage | Ce que tu peux choisir |
+|---|---|
+| Contexte max, par rôle | 100k, 150k, 200k, 300k ou 400k ; un astérisque marque la valeur par défaut. Il vaut pour les prochains agents lancés, et ne peut que baisser la fenêtre du modèle. Le lead garde celui de la session. Pour un membre que tu as ajouté, la page affiche seulement la valeur : règle-la dans la fiche du membre (`autoCompactWindow`) |
+| Couleur, par rôle et par membre | clique sur la case pour ouvrir une grille, puis choisis une couleur ; « Par défaut » revient en arrière |
+| Rapport rendu au lead | court, normal (par défaut) ou détaillé |
+| Consigne donnée par le lead | réduite à l'essentiel, ou complète (par défaut) |
+| Agents en parallèle | sans limite (par défaut), ou au plus 1, 2, 3, 4, 6 ou 8 au travail en même temps. Au-delà, le lancement est refusé, et le lead (ou l'agent qui l'a demandé) a pour consigne d'attendre ou de faire cette partie lui-même |
+| Langue de l'interface | anglais ou français, comme `/equipe-lang` |
+
+Tes choix sont gardés sur ton ordinateur, d'une conversation à l'autre. Les couleurs se changent aussi par commande :
 
 | Commande | Effet |
 |---|---|
 | `/equipe-color codeur bleu` | change la couleur d'un rôle ou d'un membre (un nom courant, `#RGB` ou `#RRGGBB`) |
 | `/equipe-color codeur default` | lui rend sa couleur par défaut |
 | `/equipe-color reset` | remet toutes les couleurs par défaut |
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/couleurs-sombre.png">
-    <img src="docs/couleurs-clair.png" width="460" alt="La section Couleurs du panneau : une rangée de pastilles par rôle et par membre">
-  </picture>
-</p>
 
 ## Ton style d'écriture (facultatif)
 
@@ -141,7 +163,8 @@ claude plugin update equipe@audr1c
 - Les tokens n'arrivent qu'à la fin de chaque réponse du modèle, donc les chiffres avancent par à-coups. Les fichiers modifiés par une commande Bash ne sont pas comptés, seulement ceux passés par Edit et Write.
 - Le panneau est fait pour l'application de bureau. Le code prévoit aussi le terminal, avec de petites barres d'appels à la place de la courbe, mais ce n'est pas encore vérifié en conditions réelles. Ailleurs, le panneau est statique et sans frise.
 - Le panneau n'envoie aucune de tes données. Il lit seulement le numéro de version publié sur GitHub, une fois par jour au plus et chaque fois que tu demandes une vérification ; `/equipe-update off` coupe la lecture quotidienne.
-- Le panneau n'affiche jamais le texte d'une commande Bash, seulement sa description ou, à défaut, le nom du programme. Les noms de fichiers et les recherches des agents, eux, sont visibles : pense-y avant de partager une capture.
+- Quand un agent lance une commande Bash, le panneau n'en affiche pas le texte, seulement la description ou, à défaut, le nom du programme. Les noms de fichiers et les recherches des agents, eux, sont visibles. L'extrait de ce que pense un agent et le rapport d'une carte terminée peuvent aussi citer un fichier ou une commande : pense-y avant de partager une capture. Le plugin n'écrit pas l'extrait de pensée sur le disque et ne le garde pas dans le log.
+- Le réglage du contexte max repose sur un comportement de Claude Code qui n'est pas documenté et pourrait changer.
 
 ## Structure
 

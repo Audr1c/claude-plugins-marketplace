@@ -1,4 +1,4 @@
-import type { Activity, Agent, Call, Lang, LogEntry, Span, Status, Task, Team } from '../types'
+import type { Activity, Agent, Call, Lang, LogEntry, Span, Status, Step, Task, Team } from '../types'
 import { LOCALES } from './locales'
 import { displayName } from './format'
 
@@ -18,6 +18,8 @@ const WAKE_MS = 15_000
 const FOLD_MS = 5000
 /** Fenêtre de redessin après une fin, pour que le repli ait lieu. */
 const REDRAW_MS = 7000
+/** Temps laissé à `agent.spawn` pour nommer un agent avant de le montrer quand même. */
+const NAME_WAIT_MS = 1500
 const REPORT_MAX = 600
 const FAMILIES = ['Opus', 'Sonnet', 'Haiku']
 
@@ -43,6 +45,7 @@ export const blank = (id: string, now: number): Agent => ({
   endedAt: null,
   toolCalls: 0,
   active: [],
+  steps: [],
   lastAt: now,
   recent: [],
   report: null,
@@ -84,6 +87,44 @@ const openSpan = (spans: Span[], kind: Span['kind'], now: number): Span[] => {
   return last && last.to === null && last.kind === kind ? spans : merged([...closeSpans(spans, now), { from: now, to: null, kind }])
 }
 
+/** La bulle d'une carte : l'étape en cours et les deux précédentes. */
+const STEPS_MAX = 3
+const THINK_MAX = 80
+/** La ligne de pensée en cours de réception, bornée. */
+const THINK_BUFFER = 200
+
+const closeSteps = (steps: Step[], at: number, isClosed: (s: Step) => boolean = () => true) =>
+  steps.map(s => (s.until === null && isClosed(s) ? { ...s, until: Math.max(s.since, at) } : s))
+
+const isThought = (s: Step) => s.think !== undefined
+
+const addStep = (steps: Step[], step: Step, now: number) => [...closeSteps(steps, now, isThought), step].slice(-STEPS_MAX)
+
+/** La pensée reçue : la ligne en cours et la dernière complète, rien d'autre. */
+export type Heard = { line: string; last: string }
+
+export const hear = ({ line, last }: Heard, text: string): Heard => {
+  const parts = `${line}${text.slice(-4 * THINK_BUFFER)}`.split('\n')
+  const rest = parts.pop()!.slice(0, THINK_BUFFER)
+
+  return { line: rest, last: [...parts].reverse().find(p => p.trim() !== '')?.slice(0, THINK_BUFFER) ?? last }
+}
+
+/** Une ligne courte ; la ligne qui commence à peine laisse la précédente. */
+export const excerpt = ({ line, last }: Heard) => oneLine(plain(line.trim().length >= 16 || last === '' ? line : last), THINK_MAX)
+
+/** Ajoute la pensée en cours, ou en change l'extrait. */
+export const think = (team: Team, id: string, now: number, stepId: string, text: string): Team =>
+  patchKnown(team, id, a => ({
+    ...a,
+    lastAt: now,
+    steps: a.steps.some(s => s.id === stepId)
+      ? a.steps.map(s => (s.id === stepId ? { ...s, think: text } : s))
+      : addStep(a.steps, { id: stepId, think: text, since: now, until: null }, now),
+  }))
+
+export const endThink = (team: Team, id: string, now: number): Team => patchKnown(team, id, a => ({ ...a, steps: closeSteps(a.steps, now, isThought) }))
+
 /** N'avoir en cours que des lancements d'agents, c'est attendre. */
 export const isDelegating = (active: Activity[]) => active.length > 0 && active.every(c => c.isAgent)
 
@@ -95,9 +136,15 @@ const following = (a: Agent, active: Activity[], now: number): Agent => ({
   spans: a.status === 'running' ? openSpan(a.spans, isDelegating(active) ? 'waiting' : 'running', now) : a.spans,
 })
 
-/** Un agent fini qui donne signe de vie repart, avec une nouvelle période. */
+/** Un agent fini qui donne signe de vie repart, avec une nouvelle période ; balayé, il réapparaît. */
 const resumed = (a: Agent, now: number): Agent =>
-  isActive(a) ? a : { ...a, status: 'running', endedAt: null, report: null, spans: openSpan(a.spans, 'running', now) }
+  isActive(a) ? a : { ...a, status: 'running', endedAt: null, report: null, isSwept: false, spans: openSpan(a.spans, 'running', now) }
+
+/** Retire de l'affichage des agents terminés ; jamais le lead ni un agent actif. Tokens et comptes restent. */
+export const sweep = (team: Team, ids: string[]): Team => ({
+  ...team,
+  agents: team.agents.map(a => (a.id !== LEAD && !isActive(a) && ids.includes(a.id) ? { ...a, isSwept: true } : a)),
+})
 
 /** Termine un agent sans toucher à son rapport. */
 export const halt = (a: Agent, status: Status, at: number): Agent => ({
@@ -106,6 +153,7 @@ export const halt = (a: Agent, status: Status, at: number): Agent => ({
   endedAt: at,
   active: [],
   phase: null,
+  steps: closeSteps(a.steps, at),
   spans: closeSpans(a.spans, at),
 })
 
@@ -130,6 +178,9 @@ export const modelName = (id: string | null) => {
 
 /** Au travail, ou en attente de ses agents : pas encore fini. */
 export const isActive = (a: Agent) => a.status === 'running' || a.status === 'waiting'
+
+/** Son premier tour peut précéder `agent.spawn`, qui le nomme. */
+export const isUnnamed = (a: Agent, now: number) => a.id !== LEAD && a.name === 'agent' && now - a.startedAt < NAME_WAIT_MS
 
 /** Les agents lancés directement par celui-ci ; sans parent connu, c'est le lead. */
 const childrenOf = (agents: Agent[], id: string) => agents.filter(a => a.id !== LEAD && (a.parentId ?? LEAD) === id)
@@ -163,7 +214,14 @@ export const setOpen = (team: Team, id: string, value: boolean): Team => ({ ...t
 export const isOpen = (team: Team, agent: Agent, now: number): boolean =>
   team.open[agent.id] ?? (isActive(agent) || agent.status === 'failed' || agent.endedAt === null || now - agent.endedAt < FOLD_MS)
 
-export type Row = { agent: Agent; depth: number; isOpen: boolean; hidden: number }
+/** Replie tout ce qui est ouvert, y compris les cartes que la foule tient repliées : elles ne se rouvrent pas à leur place. */
+export const foldAll = (team: Team, now: number): Team => ({
+  ...team,
+  open: { ...team.open, ...Object.fromEntries(team.agents.filter(a => isOpen(team, a, now)).map(a => [a.id, false])) },
+})
+
+/** `below` : les agents que cette ligne repliée cache. */
+export type Row = { agent: Agent; depth: number; isOpen: boolean; hidden: number; below: string[] }
 
 /** Au-delà de ce nombre de cartes, les plus anciens agents actifs sont repliés : le panneau a une taille limitée. */
 const OPEN_MAX = 12
@@ -196,7 +254,7 @@ export const visibleRows = (team: Team, now: number): Row[] => {
     const below = tree.slice(i + 1, end)
     const hides = !open && agent.id !== LEAD && below.every(r => !isActive(r.agent) && r.agent.status !== 'failed')
 
-    rows.push({ agent, depth, isOpen: open, hidden: hides ? below.length : 0 })
+    rows.push({ agent, depth, isOpen: open, hidden: hides ? below.length : 0, below: hides ? below.map(r => r.agent.id) : [] })
 
     if (hides) {
       i = end - 1
@@ -206,10 +264,15 @@ export const visibleRows = (team: Team, now: number): Row[] => {
   return rows
 }
 
-/** Faut-il redessiner à la seconde : une fin récente, ou un agent actif replié. */
+/** Faut-il redessiner à la seconde : une fin récente, un agent pas encore nommé, ou un agent actif replié. */
 export const needsRedraw = (team: Team, now: number) =>
   crowdedOut(team, now).size > 0 ||
-  team.agents.some(a => (a.endedAt !== null && now - a.endedAt < REDRAW_MS) || (isActive(a) && team.open[a.id] === false))
+  team.agents.some(
+    a =>
+      (a.endedAt !== null && now - a.endedAt < REDRAW_MS) ||
+      (a.name === 'agent' && now - a.startedAt < REDRAW_MS) ||
+      (isActive(a) && team.open[a.id] === false),
+  )
 
 /** « claude-opus-5-6 » devient « Opus » ; un modèle inconnu garde son nom. */
 export const family = (model: string | null | undefined) => {
@@ -351,6 +414,9 @@ export const begin = (team: Team, id: string, now: number, text: string): Team =
     startedAt: (id === LEAD ? !isWake : !isActive(a)) ? now : a.startedAt,
     endedAt: null,
     active: [],
+    // Une nouvelle demande au lead repart d'une bulle vide.
+    steps: !isWake && id === LEAD ? [] : closeSteps(a.steps, now),
+    isSwept: false,
     lastAt: now,
     report: null,
     phase: null,
@@ -365,7 +431,7 @@ export const begin = (team: Team, id: string, now: number, text: string): Team =
 export const suspend = (team: Team, id: string, now: number): Team | null =>
   activeChildren(team.agents, id).length === 0
     ? null
-    : patch(team, id, now, a => ({ ...a, status: 'waiting', endedAt: null, active: [], lastAt: now, report: null, phase: null, spans: openSpan(a.spans, 'waiting', now) }))
+    : patch(team, id, now, a => ({ ...a, status: 'waiting', endedAt: null, active: [], steps: closeSteps(a.steps, now), lastAt: now, report: null, phase: null, spans: openSpan(a.spans, 'waiting', now) }))
 
 /** Termine les agents en attente que rien n'a réveillés. Rend la même équipe si rien ne change. */
 export const settle = (team: Team, now: number, note: Note = () => {}): Team =>
@@ -400,12 +466,13 @@ export const callStarts = (team: Team, id: string, now: number, call: Activity):
   patch(team, id, now, a => ({
     ...following(resumed(a, now), [...a.active, call], now),
     toolCalls: a.toolCalls + 1,
+    steps: addStep(a.steps, { id: call.id, what: call.what, since: now, until: null }, now),
     recent: [...a.recent.filter(t => now - t < WINDOW_MS), now].slice(-300),
   }))
 
 // `patchKnown` : après un /clear, la fin d'un appel ne recrée pas d'agent.
 export const callEnds = (team: Team, id: string, now: number, callId: string): Team =>
-  patchKnown(team, id, a => following(a, a.active.filter(c => c.id !== callId), now))
+  patchKnown(team, id, a => ({ ...following(a, a.active.filter(c => c.id !== callId), now), steps: closeSteps(a.steps, now, s => s.id === callId) }))
 
 /** L'arbre à plat, chaque agent sous celui qui l'a lancé. */
 export const flatten = (agents: Agent[]): { agent: Agent; depth: number }[] => {

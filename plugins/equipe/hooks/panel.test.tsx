@@ -2,7 +2,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { keepCurves, keptCurve } from './curve'
-import { EMPTY, begin, blank, callEnds, callStarts, callText, describeCall, finish, patch, timeline, visibleRows } from './team'
+import { EMPTY, begin, blank, callEnds, callStarts, callText, describeCall, finish, foldAll, patch, timeline, visibleRows } from './team'
 import { trackSvg } from './tracks'
 
 const PANE = {
@@ -250,7 +250,7 @@ test('carte, ligne repliée et répartition concordent, avec deux modèles et du
   await complete($, id)
   await w.clock.advance(8000)
   // La ligne repliée : le même total.
-  expect((await ui.find({ key: `fold-${id}` }))?.text).toContain('11 k')
+  expect((await ui.find({ key: `line-${id}` }))?.text).toContain('11 k')
   await ui.unmount()
 })
 
@@ -551,6 +551,12 @@ test('au-delà de 12 cartes, les plus anciens agents actifs sont repliés, sauf 
 
   expect(shut(team)).toEqual(['a0', 'a1', 'a2', 'a3'])
   expect(shut({ ...team, open: { a0: true, a14: false } })).toEqual(['a1', 'a2', 'a3', 'a14'])
+
+  // Tout replier ferme aussi les cartes que la foule tenait repliées, pas les agents à venir.
+  const folded = foldAll(team, 100)
+
+  expect(visibleRows(folded, 100).some(r => r.isOpen)).toBe(false)
+  expect(visibleRows(patch(folded, 'neuf', 200, a => a), 200).filter(r => r.isOpen).map(r => r.agent.id)).toEqual(['neuf'])
 })
 
 test('la courbe d’un agent fini est libérée', () => {
@@ -602,7 +608,7 @@ const fits = async ($: any, on: any, age: number, lang: 'en' | 'fr') => {
   const held = (shape: string, value: unknown) => ({ value: { value: { shape, value }, version: 1 } })
 
   mock.clock(on, { now: NOW })
-  on('state.get', (_: any, e: any, next: any) => (e.key === 'team' ? held('team-6', team) : e.key === 'log' ? held('log-2', entries) : e.key === 'lang' ? { value: { value: lang, version: 1 } } : e.key === 'colors' ? { value: { value: { lead: '#123456', 'equipe-relecteur-de-documentation-technique': '#654321' }, version: 1 } } : next(e)))
+  on('state.get', (_: any, e: any, next: any) => (e.key === 'team' ? held('team-7', team) : e.key === 'log' ? held('log-2', entries) : e.key === 'lang' ? { value: { value: lang, version: 1 } } : e.key === 'colors' ? { value: { value: { lead: '#123456', 'equipe-relecteur-de-documentation-technique': '#654321' }, version: 1 } } : next(e)))
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const size = JSON.stringify(await ui.drawn()).length
 

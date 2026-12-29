@@ -107,6 +107,7 @@ Le mod cherche son dernier relevé dans cet ordre :
 
 ## Nouveautés
 
+- **0.9.1** : un bouton cliqué ne garde plus le focus, ce qui réduit les sauts du panneau au défilement.
 - **0.8.0** : vérification et installation des mises à jour depuis le panneau, ou avec `/bars maj installer`. Rien ne s'installe sans ton clic. `/bars maj` vérifie désormais même quand la recherche quotidienne est coupée.
 - **0.7.0** : avis de mise à jour pour le mod et le tracker, et commande d'installation du tracker dans le panneau quand il n'est pas trouvé. La commande de mise à jour de ce README est corrigée.
 - **0.6.0** : un panneau visuel. L'anneau du tracker avec sa projection au reset, les quotas en colonnes, des graphiques à la place des phrases, et un bouton pour ouvrir le tracker. Le détail des tokens et la valeur d'un %⁷ en dollars ne sont plus que sur la page du tracker. Les alertes (jeton expiré, erreur du tracker) passent en premier. Un jour sans mesure de ratio est un trou, plus un creux à zéro.

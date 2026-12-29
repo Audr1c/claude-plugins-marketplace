@@ -2,6 +2,7 @@
 import type { ClientElements } from 'claude-code'
 
 import type { Check, Install, Lang, NewVersion } from '../types'
+import type { Fresh } from './fresh'
 import { LOCALES } from './locales'
 import { UPDATE_COMMAND, isNewer } from './updates'
 
@@ -9,7 +10,7 @@ type Elements = Pick<ClientElements, 'Box' | 'Button' | 'Text'>
 
 export const updateLine = (
   { Box, Button, Text }: Elements,
-  { lang, now, found, seen, progress, isInstalling, isChecking, clicks, check, install, copy }: {
+  { lang, now, found, seen, progress, isInstalling, isChecking, fresh, check, install, copy }: {
     lang: Lang
     now: number
     found: NewVersion | null
@@ -17,7 +18,7 @@ export const updateLine = (
     progress: Install | null
     isInstalling: boolean
     isChecking: boolean
-    clicks: number
+    fresh: Fresh
     check: () => Promise<unknown>
     install: (version: string) => Promise<unknown>
     copy: (text: string, surface: string) => Promise<unknown>
@@ -46,7 +47,7 @@ export const updateLine = (
       {offered !== null && seen?.isLocal && <Text dimColor>{t.localCopy}</Text>}
       {offered !== null && !seen?.isLocal && (
         <Box flexDirection="row">
-          <Button key="update-install" onPress={() => install(offered)}>
+          <Button {...fresh.button('update-install', () => install(offered))}>
             {t.updateTo(offered)}
           </Button>
         </Box>
@@ -57,7 +58,7 @@ export const updateLine = (
           <Text dimColor>{t.how}</Text>
           <Text mono>{UPDATE_COMMAND}</Text>
           <Box flexDirection="row">
-            <Button key="update-copy" onPress={press => copy(UPDATE_COMMAND, press.surface)}>
+            <Button {...fresh.button('update-copy', press => copy(UPDATE_COMMAND, press.surface))}>
               {t.copy}
             </Button>
           </Box>
@@ -65,7 +66,7 @@ export const updateLine = (
       )}
       <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2}>
         <Text dimColor>{[`equipe ${current ?? '?'}`, ...status].join(' · ')}</Text>
-        <Button key={`update-check-${clicks}`} onPress={check}>
+        <Button {...fresh.button('update-check', check)}>
           {t.check}
         </Button>
       </Box>

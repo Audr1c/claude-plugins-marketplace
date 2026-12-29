@@ -14,25 +14,28 @@ export type TimelineProps = {
   end: number | null
 }
 
-type State = { live: { props: TimelineProps; isFocused: boolean }; frame: number }
+type State = { live: { props: TimelineProps; drawn: number }; frame: number }
 
 export default function Timeline(props: TimelineProps, surface: ClientSurface<State>) {
   const { Box, Text } = surface.elements
-  const live = surface.state?.live ?? { props, isFocused: true }
+  const live = surface.state?.live ?? { props, drawn: 0 }
+  // Les secondes écoulées depuis la demande, comme sur la carte du lead : les deux changent ensemble.
+  const seconds = (now: number) => Math.floor((now - live.props.from) / 1000)
 
   live.props = props
-  live.isFocused = surface.isWindowFocused
 
   if (surface.state === undefined) {
     surface.setState({ live, frame: 0 })
-    surface.every(1000, () => {
-      if (live.props.end === null && live.isFocused) {
+    surface.every(100, () => {
+      if (live.props.end === null && seconds(Date.now()) !== live.drawn) {
         surface.setState({ live, frame: Date.now() })
       }
     })
   }
 
   const end = props.end ?? Date.now()
+
+  live.drawn = seconds(end)
 
   return (
     <Box flexDirection="column" width="100%">

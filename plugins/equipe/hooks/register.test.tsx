@@ -3,7 +3,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import { curveSvg, keptCurve, level } from './curve'
 import { colorOf, displayName } from './format'
 import { LOCALES } from './locales'
-import { EMPTY, append, begin, blank, callText, describeCall, finish, flatten, isOpen, modelName, patch, plain, setOpen, settle, suspend, timeline, track, visibleRows } from './team'
+import { EMPTY, append, begin, blank, callText, describeCall, finish, flatten, isOpen, modelName, patch, plain, setOpen, settle, suspend, sweep, timeline, track, visibleRows } from './team'
+import { followKeys, isKey, keyNow } from './test-keys'
 
 const PANE = {
   plugin: 'equipe',
@@ -26,7 +27,7 @@ const flush = () => clock.advance(250)
 const mount = async ($: any, surface = 'desktop') => {
   await flush()
 
-  return $.ui.mount({ ...PANE, surface })
+  return followKeys(await $.ui.mount({ ...PANE, surface }))
 }
 
 // `results` : ce que rend un Edit ou un Write, par chemin.
@@ -200,11 +201,11 @@ test('un agent fini se replie après 5 s, et un clic le déplie', async ($: any,
   await clock.advance(4000)
   expect(await ui.find({ key: `card-${id}` })).toBe(undefined)
   expect(await ui.find({ key: `link-${id}` })).toBe(undefined)
-  expect((await ui.find({ key: `fold-${id}` }))?.text).toContain('Exporteur')
-  await ui.press({ key: `fold-${id}` })
+  expect((await ui.find({ key: `line-${id}` }))?.text).toContain('Exporteur')
+  await ui.press({ key: `line-${id}` })
   await flush()
   expect(await ui.find({ key: `card-${id}` })).toBeDefined()
-  // Le choix de l'utilisateur tient, et « Replier » le renverse.
+  // Le choix de l'utilisateur tient, et le chevron le renverse.
   await ui.press({ key: `fold-${id}` })
   await flush()
   expect(await ui.find({ key: `card-${id}` })).toBe(undefined)
@@ -226,7 +227,7 @@ test('les lignes repliées se dessinent sur chaque surface', async ($: any, on: 
   await clock.advance(6000)
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await mount($, surface)
-    const button = await ui.find({ key: `fold-${id}` })
+    const button = await ui.find({ key: `line-${id}` })
 
     // `text` : la ligne dessinée ; `label` : ce que VS Code et le mobile affichent.
     for (const w of ['Codeur', 'Exporteur', '6,0 k', '0 s']) {
@@ -368,7 +369,7 @@ test('la courbe est sur le bureau, pas dans le terminal', async ($: any, on: any
 
   for (const [surface, isDrawn] of [['desktop', true], ['terminal', false]] as const) {
     const ui = await mount($, surface)
-    const svg = await ui.find({ type: 'Svg' })
+    const svg = (await ui.findAll({ type: 'Svg' })).find((s: any) => s.props.width !== 14)
 
     expect(svg !== undefined).toBe(isDrawn)
     if (isDrawn) {
@@ -436,7 +437,8 @@ test('le flux passe intact et la carte suit sa phase et son effort', SLOW, async
   const stream = step($, { effort: 'high' })
   const seen: any[] = []
 
-  for (const phase of ['Réfléchit', 'Rédige', 'Prépare un appel']) {
+  // La pensée reçue s'affiche en extrait.
+  for (const phase of ['Pense : hm', 'Rédige', 'Prépare un appel']) {
     seen.push((await stream.next()).value)
     expect(await cardWords($)).toContain(phase)
   }
@@ -562,7 +564,7 @@ test('« Aucun signe » se tait tant que le flux est ouvert', SLOW, async ($: an
   expect(await cardWords($)).toContain('Aucun signe depuis')
   const stream = step($)
 
-  for (const phase of ['Réfléchit', 'Rédige', 'Prépare un appel']) {
+  for (const phase of ['Pense : hm', 'Rédige', 'Prépare un appel']) {
     await stream.next()
     const card = await cardWords($)
 
@@ -758,7 +760,7 @@ test('le terminal dessine une période d’une fraction de milliseconde', async 
     { ...blank('lead', 0), status: 'done' as const, endedAt: 3_600_000, spans: [{ from: 0, to: 3_600_000, kind: 'running' as const }] },
     { ...blank('a', 0), status: 'done' as const, endedAt: 3_600_000, spans: [span] },
   ]
-  held.team = { value: { shape: 'team-6', value: { ...EMPTY, agents } }, version: 1 }
+  held.team = { value: { shape: 'team-7', value: { ...EMPTY, agents } }, version: 1 }
   const ui = await mount($, 'terminal')
   const boxes = await ui.findAll({ type: 'Box', in: 'timeline' })
 
@@ -878,8 +880,8 @@ test('les boutons ont leur icône au bureau, du texte au terminal', async ($: an
   const desktop = await mount($)
   const icons = (await desktop.findAll({ type: 'Svg' })).filter((s: any) => s.props.width === 14)
 
-  // Deux cartes (lead et codeur), deux boutons chacune.
-  expect(icons.map((s: any) => s.props.alt)).toEqual(['Flèche vers le haut', 'Lunettes', 'Flèche vers le haut', 'Lunettes'])
+  // Deux cartes (lead et codeur), chevron et lunettes chacune ; le balai du log, puis les paramètres.
+  expect(icons.map((s: any) => s.props.alt)).toEqual(['Replier Lead', 'Lunettes', 'Replier Codeur', 'Lunettes', 'Vider le log', 'Paramètres'])
   expect((await desktop.find({ key: `view-${id}` }))?.props.label).toBe('Voir la conversation')
   await desktop.press({ key: `view-${id}` })
   expect(views.length).toBe(1)
@@ -892,7 +894,7 @@ test('les boutons ont leur icône au bureau, du texte au terminal', async ($: an
   const terminal = await mount($, 'terminal')
 
   expect(await terminal.find({ type: 'Svg' })).toBe(undefined)
-  expect((await terminal.find({ key: `fold-${id}` }))?.text).toContain('↑ Replier')
+  expect((await terminal.find({ key: `fold-${id}` }))?.text).toBe('⌃')
   await terminal.unmount()
 })
 
@@ -921,13 +923,13 @@ test('les tokens de chaque réponse se cumulent, relus compris', async ($: any, 
   const card = (await words(ui, { in: 'card-lead' })).replace(/ \| /g, '')
 
   // Lus : 2 000 + 10 000 ; écrits : 4 000 ; relus : 60 000. Deux fois.
-  for (const w of ['8,0 k écrits', '24 k lus', '120 k relus']) {
+  for (const w of ['8,0 k écrits', '24 k lus', '120 k cache read']) {
     expect(card).toContain(w)
   }
   const arrows = await ui.findAll({ type: 'Text', in: 'card-lead', text: /^[↑↓]$/ })
 
   expect(arrows.map((a: any) => a.props.color)).toEqual([colorOf('lead'), '#8A8A8A'])
-  const alt = (await ui.find({ type: 'Svg', text: undefined }))?.props.alt
+  const alt = (await ui.findAll({ type: 'Svg' })).find((s: any) => s.props.width !== 14)?.props.alt
 
   expect(alt).toBe("Dernière minute : 8,0 k tokens écrits, 24 k lus, 1 appel d'outil")
   await ui.unmount()
@@ -1089,7 +1091,7 @@ test('un panneau plein reste loin de la limite de taille', async ($: any, on: an
   const team = { ...EMPTY, agents: Array.from({ length: 9 }, (_, i) => agent(i)), spent: { Opus: 5000, Sonnet: 9000 } }
   const entries = Array.from({ length: 1000 }, (_, i) => ({ at: now - i, id: 'a', name: 'equipe:checker', kind: 'spawn' as const, text: 'x'.repeat(120), by: 'lead', times: 999 }))
   engine(on, [], {}, [], now)
-  held.team = { value: { shape: 'team-6', value: team }, version: 1 }
+  held.team = { value: { shape: 'team-7', value: team }, version: 1 }
   held.log = { value: { shape: 'log-2', value: entries }, version: 1 }
   const ui = await mount($)
   const size = JSON.stringify(await ui.drawn()).length
@@ -1161,4 +1163,276 @@ test('le prête-plume a son nom', async ($: any, on: any) => {
   const { agentId } = await spawnAs($, 'equipe:ghostwriter')
 
   expect(await cardWords($, agentId)).toContain('Prête-plume')
+})
+
+// ---------- la page principale : chevron, balai, log, bulle ----------
+
+/** Toutes les boîtes du dessin qui ont le bouton `key` pour enfant direct, avec leurs parents. */
+const around = (node: any, key: string, parents: any[] = []): any[] | null => {
+  for (const child of node?.children ?? []) {
+    if (child?.type === 'Button' && isKey(child.props?.key, key)) {
+      return [...parents, node]
+    }
+
+    const found = around(child, key, [...parents, node])
+
+    if (found) {
+      return found
+    }
+  }
+
+  return null
+}
+
+test('le chevron est au même endroit, replié comme ouvert, et le balai seulement sur un agent terminé', async ($: any, on: any) => {
+  engine(on)
+  const id = await launch($)
+
+  for (const [surface, inset] of [['desktop', 1], ['terminal', 2]] as const) {
+    const ui = await mount($, surface)
+    const open = around(await ui.drawn(), `fold-${id}`)!.at(-1)
+
+    // Ouvert : posé en haut à droite de la carte.
+    expect([open.props.position, open.props.top, open.props.right]).toEqual(['absolute', 0, 0])
+    // Ni le lead ni un agent actif n'ont de balai.
+    expect(await ui.find({ key: 'sweep-lead' })).toBe(undefined)
+    expect(await ui.find({ key: `sweep-${id}` })).toBe(undefined)
+    await ui.press({ key: `fold-${id}` })
+    await flush()
+    const [row, controls] = around(await ui.drawn(), `fold-${id}`)!.slice(-2)
+
+    // Replié : en bout de ligne, avec le retrait du cadre.
+    expect([row.props.paddingX, row.children.at(-1)]).toEqual([inset, controls])
+    expect(controls.children.filter(Boolean).at(-1).props.key).toBe(await keyNow(ui, `fold-${id}`))
+    await ui.press({ key: `fold-${id}` })
+    await flush()
+    await ui.unmount()
+  }
+})
+
+test('le balai retire un agent terminé sans toucher aux comptes, et il revient s’il repart', async ($: any, on: any) => {
+  const { clock, id } = await finished($, on)
+
+  await $.turn.start({ text: 'Ajoute un export CSV', turnId: 't3' })
+  const ui = await mount($)
+  const before = await words(ui)
+
+  expect((await ui.find({ key: `sweep-${id}` }))?.props.label).toBe('Retirer Codeur de la liste')
+  expect(await ui.find({ key: 'sweep-lead' })).toBe(undefined)
+  await ui.press({ key: `sweep-${id}` })
+  await flush()
+
+  for (const key of [`card-${id}`, `fold-${id}`, `line-${id}`, `sweep-${id}`]) {
+    expect(await ui.find({ key })).toBe(undefined)
+  }
+
+  for (const total of ['Sonnet 6,0 k', '1 fini']) {
+    expect(before).toContain(total)
+    expect(await words(ui)).toContain(total)
+  }
+
+  await $.turn.start({ text: 'encore', turnId: 't4', agentId: id })
+  await clock.advance(250)
+  expect(await ui.find({ key: `card-${id}` })).toBeDefined()
+  await ui.unmount()
+})
+
+test('retirer un agent garde ses enfants affichés', () => {
+  const done = (id: string, parentId: string) => ({ ...blank(id, 0), parentId, status: 'done' as const, endedAt: 0 })
+  const team = sweep({ ...EMPTY, agents: [blank('lead', 0), done('a', 'lead'), { ...blank('b', 0), parentId: 'a' }] }, ['lead', 'a', 'b'])
+
+  // Le lead et un actif ne se balaient pas.
+  expect(team.agents.map(a => a.isSwept === true)).toEqual([false, true, false])
+  expect(visibleRows({ ...team, agents: team.agents.filter(a => !a.isSwept) }, 100_000).map(r => r.agent.id)).toEqual(['lead', 'b'])
+})
+
+test('le balai du log vide l’affichage sans détruire, et tout se réaffiche', async ($: any, on: any) => {
+  engine(on)
+  await launch($)
+  const ui = await mount($)
+  const log = () => words(ui, { in: 'journal' })
+
+  expect(await words(ui)).toContain('Log')
+  expect((await log())).toContain('Lancé')
+  expect(await ui.find({ key: 'log-restore' })).toBe(undefined)
+  await clock.advance(10)
+  await ui.press({ key: 'log-clear' })
+  await flush()
+  expect(await ui.find({ key: 'journal' })).toBe(undefined)
+  expect(await ui.find({ key: 'log-clear' })).toBe(undefined)
+  expect((await ui.find({ key: 'log-restore' }))?.text).toContain('Réafficher (1)')
+  await $.tool.call({ tool: 'Bash', command: 'boom' })
+  await flush()
+  expect((await log())).toContain('Erreur')
+  expect((await log()).includes('Lancé')).toBe(false)
+  await ui.press({ key: 'log-restore' })
+  await flush()
+  expect((await log())).toContain('Lancé')
+  expect((await log())).toContain('Erreur')
+  await ui.unmount()
+})
+
+test('un clic renouvelle la clé du seul bouton cliqué : carte, balai, log, paramètres, liste', async ($: any, on: any) => {
+  const { id } = await finished($, on)
+
+  await flush()
+  // Sans `followKeys` : les clés telles que le panneau les dessine.
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const keys = async (): Promise<string[]> => (await ui.findAll({ type: 'Button' })).map((b: any) => String(b.key ?? b.props.key))
+  const before = await keys()
+
+  expect(before.filter(k => k.includes('~'))).toEqual([])
+  expect(await keys()).toEqual(before)
+
+  // La carte : son chevron, qui la replie en une ligne de la liste.
+  await ui.press({ key: `fold-${id}` })
+  await flush()
+  expect(await keys()).toContain(`fold-${id}~1`)
+  expect((await keys()).filter(k => k.includes('~'))).toEqual([`fold-${id}~1`])
+  expect(await keys()).toContain(`sweep-${id}`)
+
+  // La liste : la ligne repliée disparaît, la carte revient avec le même chevron qu’au dernier clic.
+  await ui.press({ key: `line-${id}` })
+  await flush()
+  expect(await keys()).toContain(`fold-${id}~1`)
+  await ui.press({ key: `fold-${id}~1` })
+  await flush()
+  expect(await keys()).toContain(`fold-${id}~3`)
+  expect(await keys()).toContain(`line-${id}~2`)
+
+  // Le balai du log, puis « Réafficher ».
+  await clock.advance(10)
+  await ui.press({ key: 'log-clear' })
+  await flush()
+  await ui.press({ key: 'log-restore' })
+  await flush()
+  expect(await keys()).toContain('log-clear~4')
+
+  // Le balai d’un agent : le bouton s’en va avec lui.
+  await ui.press({ key: `sweep-${id}` })
+  await flush()
+  expect((await keys()).some(k => k.startsWith(`sweep-${id}`))).toBe(false)
+
+  // Les paramètres : ouvrir puis fermer.
+  await ui.press({ key: 'settings-open' })
+  await flush()
+  await ui.press({ key: 'settings-close' })
+  await flush()
+  expect(await keys()).toContain('settings-open~7')
+  expect(await keys()).toContain('log-clear~4')
+  await ui.unmount()
+})
+
+test('la pensée reçue : une ligne bornée, peu d’écritures, jamais dans le log', SLOW,async ($: any, on: any) => {
+  const writes: any[] = []
+
+  engine(on)
+  on('state.set', (_: any, e: any, next: any) => {
+    writes.push(e)
+
+    return next(e)
+  })
+  const thinking = Array.from({ length: 200 }, (_, i) => ({ kind: 'thinking', index: 0, text: i === 0 ? 'SECRET **début** de la réflexion\n' : 'mot '.repeat(20) }))
+
+  on('turn.step', async function* (_: any, e: any) {
+    yield* thinking as any
+
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn' }
+  })
+  await $.turn.start({ text: 'Ajoute un export CSV', turnId: 't1' })
+  await flush()
+  writes.length = 0
+  const { seen } = await drain(step($))
+
+  expect(seen).toEqual(thinking)
+  const card = await cardWords($)
+  const line = card.split(' | ').find(w => w.startsWith('Pense : '))!
+
+  expect(line.length).toBeLessThan(90)
+  expect(line.includes('\n')).toBe(false)
+  const held = JSON.stringify(writes)
+
+  // 200 morceaux d'un coup : une poignée d'écritures, et rien au journal.
+  expect(writes.filter(w => w.key === 'team').length).toBeLessThan(6)
+  expect(writes.filter(w => w.key === 'log').length).toBe(0)
+  expect(held.length).toBeLessThan(20_000)
+})
+
+test('la bulle garde sa hauteur dès la première étape, puis les dernières étapes une fois fini', async ($: any, on: any) => {
+  engine(on)
+  const id = await launch($)
+  const rows = async () => {
+    const ui = await mount($)
+    const found = (await ui.findAll({ type: 'Text', in: `card-${id}`, text: /^[›· ]$/ })).map((t: any) => t.text)
+
+    await ui.unmount()
+
+    return found
+  }
+
+  expect(await rows()).toEqual(['›'])
+
+  for (const command of ['un', 'deux', 'trois', 'quatre']) {
+    await $.tool.call({ tool: 'Bash', command, agentId: id })
+    expect((await rows()).length).toBe(3)
+  }
+
+  await $.turn.complete({ answer: 'Fait', durationMs: 1, isAborted: false, turnId: 't2', agentId: id, reason: 'answer' })
+  expect(await rows()).toEqual(['·', '·', '·'])
+  expect(await cardWords($, id)).toContain('Fait')
+})
+
+test('tout replier ferme les cartes d’un coup ; un agent lancé ensuite s’ouvre', async ($: any, on: any) => {
+  engine(on)
+  const id = await launch($)
+
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await mount($, surface)
+
+    expect((await ui.find({ key: 'fold-all' }))?.props.label).toBe('Tout replier')
+    await ui.press({ key: 'fold-all' })
+    await flush()
+
+    for (const agent of ['lead', id]) {
+      expect(await ui.find({ key: `card-${agent}` })).toBe(undefined)
+      expect((await ui.find({ key: `line-${agent}` })) === undefined).toBe(false)
+    }
+
+    // Plus rien d'ouvert : le bouton s'en va, et la carte se rouvre par son chevron.
+    expect(await ui.find({ key: 'fold-all' })).toBe(undefined)
+    await ui.press({ key: `fold-${id}` })
+    await flush()
+    expect((await ui.find({ key: `card-${id}` })) === undefined).toBe(false)
+    await ui.unmount()
+  }
+
+  const { agentId } = await spawnAs($, 'equipe:ghostwriter')
+  await $.turn.start({ text: 'x', turnId: 't9', agentId })
+  await flush()
+  const ui = await mount($)
+
+  expect((await ui.find({ key: `card-${agentId}` })) === undefined).toBe(false)
+  expect(await ui.find({ key: 'card-lead' })).toBe(undefined)
+  await ui.unmount()
+})
+
+test('au bureau, les boutons du haut et des lignes entourent une boîte, donc sans cadre', async ($: any, on: any) => {
+  engine(on)
+  const id = await launch($)
+  const ui = await mount($)
+
+  for (const key of [`fold-${id}`, 'fold-all', 'log-clear']) {
+    // Le log n'a son balai qu'avec un événement.
+    if (key === 'log-clear' && !(await ui.find({ key }))) {
+      continue
+    }
+
+    const button = around(await ui.drawn(), key)!.at(-1).children.find((c: any) => c?.type === 'Button' && isKey(c.props.key, key))
+
+    expect(button.props.plain).toBe(true)
+    expect([button.children ?? button.props.children].flat()[0].type).toBe('Box')
+  }
+
+  expect((await ui.find({ type: 'Text', text: /au travail/ }))?.props.wrap).toBe('truncate-end')
+  await ui.unmount()
 })
