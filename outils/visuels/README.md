@@ -15,7 +15,7 @@ Pour tout refaire, par exemple après une modification d'un mod :
 ./outils/visuels/generer.sh
 ```
 
-Pour ne refaire que certaines images, donne un ou plusieurs morceaux de leur chemin : `./outils/visuels/generer.sh usage-bars`, ou `./outils/visuels/generer.sh equipe banniere`. Celles de usage-bars et d'equipe existent en anglais (`docs/en/`) et en français (`docs/`). La bannière est en français. Pour equipe, une paire montre la section Couleurs, ouverte par son vrai bouton. La ligne des mises à jour (equipe et usage-bars) est « à jour » : le manifeste du dépôt tient lieu de GitHub, rien n'est demandé au réseau et `claude plugin` n'est jamais lancé.
+Pour ne refaire que certaines images, donne un ou plusieurs morceaux de leur chemin : `./outils/visuels/generer.sh usage-bars`, ou `./outils/visuels/generer.sh equipe banniere`. Celles de usage-bars et d'equipe existent en anglais (`docs/en/`) et en français (`docs/`). La bannière est en français. Pour equipe, une paire montre les Paramètres, ouverts par leur vrai bouton, avec la grille de couleurs du Codeur dépliée et son contexte max réglé à 300 k. Les images `team-*.png` et `equipe-*.png` (le visuel « atelier ») sont un dessin, pas un rendu du code, et `generer.sh` ne les refait pas. La ligne des mises à jour (equipe et usage-bars) est « à jour » : le manifeste du dépôt tient lieu de GitHub, rien n'est demandé au réseau et `claude plugin` n'est jamais lancé.
 
 Si le mod equipe est développé dans un autre dossier, `synchroniser.sh` le recopie dans `plugins/equipe/` sans Chrome : `agents/`, `skills/`, `hooks/` et `types/` (remplacés en entier), `tsconfig.json` et `.claude-plugin/plugin.json`. `README.md` et `docs/` ne sont pas touchés.
 

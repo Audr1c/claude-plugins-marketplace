@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { modelColor } from './format'
 import { LOCALES } from './locales'
+import { followKeys } from './test-keys'
 import { isMarketplaceCopy } from './updates'
 
 const PANE = {
@@ -154,22 +155,22 @@ test('le panneau montre la version, cherche au clic, et n’installe qu’au sec
 
   w.seen.kept.set('updateCheck', false)
   await start(w, $)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = followKeys(await $.ui.mount({ ...PANE, surface: 'desktop' }))
 
   expect(await has(ui, /equipe 0\.6\.0 · not checked yet/)).toBe(true)
   expect(await ui.find({ key: 'update-install' })).toBe(undefined)
   // De vrais boutons : ni `plain` ni grisés.
-  for (const key of ['colors-open', 'update-check-0']) {
+  for (const key of ['settings-open', 'update-check']) {
     const button: any = await ui.find({ key })
 
     expect([button?.props.plain, button?.props.dimColor]).toEqual([undefined, undefined])
   }
 
-  await ui.press({ key: 'update-check-0' })
+  await ui.press({ key: 'update-check' })
   await w.clock.advance(100)
   expect(await has(ui, /checked just now · 0\.7\.0 available/)).toBe(true)
   // Une nouvelle clé après un clic : le bouton ne garde pas le focus.
-  expect(await ui.find({ key: 'update-check-1' })).toBeDefined()
+  expect(await ui.find({ key: 'update-check~1' })).toBeDefined()
   expect(w.writes()).toEqual([])
   await ui.press({ key: 'update-install' })
   await w.clock.advance(100)
@@ -190,7 +191,7 @@ test('pendant l’installation, ni second clic ni seconde commande', async ($: a
   })
   await start(w, $)
   await command(w, $)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = followKeys(await $.ui.mount({ ...PANE, surface: 'desktop' }))
 
   await ui.press({ key: 'update-install' })
   await w.clock.advance(100)
@@ -208,7 +209,7 @@ test('un échec donne une raison courte et la commande à copier', async ($: any
 
   await start(w, $)
   await command(w, $)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = followKeys(await $.ui.mount({ ...PANE, surface: 'desktop' }))
 
   for (const [mode, reason] of [['fail', /^Update failed: Failed to refresh marketplace$/], ['missing', /`claude` was not found/]] as const) {
     w.cli.mode = mode
@@ -265,14 +266,14 @@ test('une copie locale est signalée, sans bouton d’installation, en français
   await start(w, $)
   await command(w, $, 'install')
   expect(w.seen.toasts.join()).toContain('dossier local')
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = followKeys(await $.ui.mount({ ...PANE, surface: 'desktop' }))
 
   expect(await has(ui, /dossier local/)).toBe(true)
   expect(await has(ui, /vérifié à l'instant · 0\.7\.0 disponible/)).toBe(true)
   expect(await ui.find({ key: 'update-install' })).toBe(undefined)
   w.seen.isOffline = true
   await w.clock.advance(5 * 60_000)
-  await ui.press({ key: 'update-check-0' })
+  await ui.press({ key: 'update-check' })
   await w.clock.advance(100)
   expect(await has(ui, /échec de la vérification/)).toBe(true)
   expect(w.writes()).toEqual([])
@@ -287,11 +288,11 @@ test('ni le bouton ni la commande n’attendent une recherche qui ne répond pas
   on('store.set', never)
   on('http.fetch', never)
   expect((await $.command.run({ command: 'equipe-update', args: '' })).text).toBe(LOCALES.en.update.searching)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const ui = followKeys(await $.ui.mount({ ...PANE, surface: 'desktop' }))
 
-  await ui.press({ key: 'update-check-0' })
+  await ui.press({ key: 'update-check' })
   await clock.advance(100)
-  expect(await ui.find({ key: 'update-check-1' })).toBeDefined()
+  expect(await ui.find({ key: 'update-check~1' })).toBeDefined()
   await ui.unmount()
 })
 

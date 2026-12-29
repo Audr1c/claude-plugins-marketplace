@@ -22,6 +22,12 @@ export type Span = { from: number; to: number | null; kind: 'running' | 'waiting
 /** Une ligne de la liste de tâches de l'application. */
 export type Task = { content: string; status: 'pending' | 'in_progress' | 'completed' }
 
+/**
+ * Une étape montrée dans la bulle d'une carte : un appel d'outil (`what`) ou une pensée (`think`, court extrait d'une ligne).
+ * `until` null tant qu'elle dure.
+ */
+export type Step = { id: string; what?: Call; think?: string; since: number; until: number | null }
+
 /** Un appel raté sans réussite depuis. */
 export type Failure = { key: string; what: Call; count: number }
 
@@ -44,6 +50,10 @@ export type Agent = {
   toolCalls: number
   /** Les appels en cours, du plus ancien au plus récent. */
   active: Activity[]
+  /** Les 3 dernières étapes, la plus récente en dernier. */
+  steps: Step[]
+  /** Retiré de l'affichage au balai ; effacé s'il repart. */
+  isSwept?: boolean
   /** Dernier signe de vie. */
   lastAt: number
   /** Heures des appels d'outils des 75 dernières secondes. */
@@ -99,6 +109,16 @@ export type Check = { current: string | null; checkedAt: number | null; isFailed
 /** L'installation demandée : `version` visée ou installée, `reason` courte en cas d'échec. */
 export type Install = { state: 'installing' | 'done' | 'failed'; version: string; reason: string }
 
+export type Report = 'short' | 'normal' | 'long'
+
+export type Brief = 'essential' | 'full'
+
+/** Les réglages de la section « Paramètres ». `windows` : la fenêtre choisie par rôle ; `parallel` : 0 sans limite. */
+export type Prefs = { windows: Record<string, number>; report: Report; brief: Brief; parallel: number }
+
+/** Les contrôles du panneau déjà utilisés : le numéro du dernier appui de chacun. */
+export type Presses = { total: number; keys: Record<string, number> }
+
 export type Team = {
   agents: Agent[]
   /** Choix de l'utilisateur : agent déplié ou replié. */
@@ -109,8 +129,8 @@ export type Team = {
 
 declare module 'claude-code' {
   interface PluginState {
-    /** `log` : le journal, du plus ancien au plus récent. `page` : la page du journal affichée, 0 la plus récente. */
-    /** `colors` : les couleurs choisies, par type d'agent. `settings` : la section « Couleurs » est ouverte. `members` : les membres annoncés. */
-    equipe: { team: Shaped<Team>; log: Shaped<LogEntry[]>; page: number; lang: Lang; colors: Record<string, string>; settings: boolean; members: string[]; update: NewVersion | null; check: Check | null; install: Install | null; checkClicks: number }
+    /** `log` : le journal, du plus ancien au plus récent. `page` : la page du journal affichée, 0 la plus récente. `logSince` : heure du dernier nettoyage du journal affiché. */
+    /** `colors` : les couleurs choisies, par type d'agent. `settings` : la section « Paramètres » est ouverte. `grid` : le rôle dont la grille de couleurs est ouverte. `members` : les membres annoncés. */
+    equipe: { team: Shaped<Team>; log: Shaped<LogEntry[]>; page: number; logSince: Shaped<number>; lang: Lang; colors: Record<string, string>; settings: boolean; members: string[]; update: NewVersion | null; check: Check | null; install: Install | null; presses: Shaped<Presses>; prefs: Shaped<Prefs>; grid: string | null }
   }
 }

@@ -1,19 +1,23 @@
 import type { ClientSurface } from 'claude-code'
 
-import type { Agent, Lang } from '../types'
-import { effortBars, facts, figures } from './facts'
+import type { Agent, Call, Lang } from '../types'
+import { bubble, effortBars, facts, figures, stepText } from './facts'
+import type { Line } from './facts'
 import { STATUS, colorOf, displayName, mix } from './format'
 import { LOCALES } from './locales'
 import { callText } from './team'
 
-export type CardProps = { lang: Lang; agent: Agent; model: string | null; waitsFor: string | null; hasBars: boolean }
+/** `room` : la place laissée au bout de la première ligne pour les boutons que le panneau pose par-dessus. */
+export type CardProps = { lang: Lang; agent: Agent; model: string | null; waitsFor: string | null; hasBars: boolean; room: number }
 
 // `live` garde les dernières valeurs reçues : la minuterie, lancée une seule fois, lit toujours les bonnes.
-type Live = { props: CardProps; isFocused: boolean; isStill: boolean; drawnSecond: number }
+type Live = { props: CardProps; isFocused: boolean; isBreathing: boolean; drawn: string }
 type State = { live: Live; frame: number }
 
 const FRAME_MS = 100
 const BREATH_MS = 1600
+/** La respiration en quatre paliers : le panneau n'est redessiné que quand la couleur change. */
+const BREATH = [0, 0.5, 1, 0.5]
 const QUIET_MS = 90_000
 const BARS = 30
 const BAR_MS = 2000
@@ -34,6 +38,21 @@ const activity = (recent: number[], now: number) => {
   return bars
 }
 
+const breathAt = (now: number) => BREATH[Math.floor((now % BREATH_MS) / (BREATH_MS / BREATH.length))] ?? 0
+
+/** Ce qui change avec le temps : les secondes affichées et le palier. Vide pour un agent terminé. */
+const stamp = ({ agent }: CardProps, now: number, isBreathing: boolean) => {
+  if (agent.status !== 'running' && agent.status !== 'waiting') {
+    return ''
+  }
+
+  const current = agent.active[agent.active.length - 1]
+  // Comptées depuis le départ, comme les durées affichées : la frise change au même moment.
+  const seconds = (since: number) => Math.floor((now - since) / 1000)
+
+  return `${seconds(agent.startedAt)} ${seconds(current ? current.since : agent.lastAt)} ${isBreathing ? breathAt(now) : 0}`
+}
+
 export default function Card(props: CardProps, surface: ClientSurface<State>) {
   const { Box, Text } = surface.elements
   const { lang, agent, model, waitsFor } = props
@@ -41,29 +60,21 @@ export default function Card(props: CardProps, surface: ClientSurface<State>) {
   const live: Live = surface.state?.live ?? {
     props,
     isFocused: true,
-    isStill: false,
-    drawnSecond: 0,
+    isBreathing: false,
+    drawn: '',
   }
 
   live.props = props
   live.isFocused = surface.isWindowFocused
-  live.isStill = surface.isMotionReduced
 
   if (surface.state === undefined) {
     surface.setState({ live, frame: 0 })
     surface.every(FRAME_MS, () => {
-      const second = Math.floor(Date.now() / 1000)
-      const isRunning = live.props.agent.status === 'running'
-      const isOpen = isRunning || live.props.agent.status === 'waiting'
-      const isAnimated = live.isFocused && !live.isStill && isRunning
+      const now = Date.now()
 
-      // Sans animation, une seconde suffit pour la durée ; un agent terminé ne redessine plus rien.
-      if (!isAnimated && !(isOpen && second !== live.drawnSecond)) {
-        return
+      if (stamp(live.props, now, live.isBreathing && live.isFocused) !== live.drawn) {
+        surface.setState({ live, frame: now })
       }
-
-      live.drawnSecond = second
-      surface.setState({ live, frame: Date.now() })
     })
   }
 
@@ -77,24 +88,48 @@ export default function Card(props: CardProps, surface: ClientSurface<State>) {
   // Une phase connue veut dire que le flux est ouvert : le modèle travaille.
   const isQuiet = isRunning && !current && !waitsFor && !agent.phase && now - agent.lastAt > QUIET_MS
   const isBreathing = isRunning && !isQuiet && !surface.isMotionReduced
-  const breath = isBreathing ? (1 - Math.cos((2 * Math.PI * (now % BREATH_MS)) / BREATH_MS)) / 2 : 0
+  const breath = isBreathing ? breathAt(now) : 0
+
+  live.isBreathing = isBreathing
+  live.drawn = stamp(props, now, isBreathing && surface.isWindowFocused)
+
   const bars = props.hasBars && isRunning ? activity(agent.recent, now) : []
+  const thought = agent.phase === 'thinking' ? agent.steps.find(s => s.think !== undefined && s.until === null) : undefined
 
   const doing = waitsFor
     ? tx.waitingFor(waitsFor)
     : current
-      ? `${callText(lang, current.what)} · ${tx.duration(now - current.since)}`
+      ? callText(lang, current.what)
       : isQuiet
         ? tx.quiet(tx.duration(now - agent.lastAt))
         : isWaiting
           ? word
-          : agent.phase
-            ? tx.phase[agent.phase]
-            : tx.waitingForModel
+          : thought
+            ? stepText(lang, thought)
+            : agent.phase
+              ? tx.phase[agent.phase]
+              : tx.waitingForModel
+
+  // Une délégation part en arrière-plan : sa durée ne dit rien.
+  const timeOf = ({ what, since }: { what?: Call; since: number }, until: number) => (what?.kind === 'delegate' ? '' : tx.duration(until - since))
+  const past = (steps: typeof agent.steps): Line[] => steps.map(s => ({ text: stepText(lang, s), time: timeOf(s, s.until ?? now), isCurrent: false }))
+  let lines: Line[] = past(agent.steps)
+
+  if (isRunning || isWaiting) {
+    const running = waitsFor ? undefined : (current ?? thought)
+    const before = past(agent.steps.filter(s => s.id !== running?.id).slice(-2))
+
+    lines = [
+      // Dès la première étape connue, trois lignes : la carte ne change plus de hauteur.
+      ...(agent.steps.length > 0 ? Array.from({ length: 2 - before.length }, () => null) : []),
+      ...before,
+      { text: doing, time: running ? timeOf(running, now) : '', isCurrent: true, isWarning: isQuiet },
+    ]
+  }
 
   return (
     <Box flexDirection="column" width="100%">
-      <Box flexDirection="row" justifyContent="space-between" columnGap={1}>
+      <Box flexDirection="row" justifyContent="space-between" columnGap={1} paddingRight={props.room}>
         <Text wrap="truncate-end">
           <Text color={isRunning ? mix(color, '#8A8A8A', breath * 0.8) : status.color}>{status.icon}</Text>{' '}
           <Text color={color} weight="semibold">
@@ -108,11 +143,8 @@ export default function Card(props: CardProps, surface: ClientSurface<State>) {
         </Text>
       </Box>
       {agent.task !== '' && <Text maxLines={2}>{agent.task}</Text>}
-      {isRunning || isWaiting ? (
-        <Text tabular dimColor={!isQuiet} color={isQuiet ? 'warning' : undefined} maxLines={1} wrap="truncate-end">
-          {doing}
-        </Text>
-      ) : (
+      {lines.length > 0 && bubble(surface.elements, lines, props.hasBars)}
+      {!isRunning && !isWaiting && (
         <Box flexDirection="column">
           <Text color={status.color}>{word}</Text>
           {agent.report && (

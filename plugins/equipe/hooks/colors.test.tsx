@@ -4,6 +4,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { SWATCHES, contrast, findRole, parseColor } from './colors'
 import { MEMBER_COLORS, ROLE_COLOR, colorOf, modelColor } from './format'
 import { LOCALES } from './locales'
+import { followKeys } from './test-keys'
 
 const PANE = {
   plugin: 'equipe',
@@ -75,7 +76,7 @@ const scene = async (w: World, $: any) => {
 const mount = async (w: World, $: any, surface = 'desktop') => {
   await w.clock.advance(300)
 
-  return $.ui.mount({ ...PANE, surface })
+  return followKeys(await $.ui.mount({ ...PANE, surface }))
 }
 
 const words = async (ui: any, scope: object = {}): Promise<string> =>
@@ -147,26 +148,36 @@ test('la section s’ouvre par le bouton, un clic règle, « Par défaut » et �
   await scene(w, $)
   const ui = await mount(w, $)
 
-  expect(await ui.find({ key: 'colors-close' })).toBe(undefined)
-  await ui.press({ key: 'colors-open' })
-  expect(await words(ui)).toContain('Colors')
+  expect(await ui.find({ key: 'settings-close' })).toBe(undefined)
+  await ui.press({ key: 'settings-open' })
+  expect(await words(ui)).toContain('Settings')
   expect(await words(ui)).toContain('Traducteur technique')
-  expect(await words(ui)).not.toContain('Recent events')
+  expect(await words(ui)).not.toContain('Log')
+  // Aucune grille tant qu'aucune case n'est cliquée.
+  expect(await ui.find({ key: `swatch-equipe:coder-${BLUE}` })).toBe(undefined)
+  await ui.press({ key: 'color-equipe:coder' })
   // La couleur active est marquée par sa forme.
-  expect((await ui.find({ key: `swatch-equipe:coder-${ROLE_COLOR['equipe:coder']}` }))?.text).toBe('✓')
-  expect((await ui.find({ key: `swatch-equipe:coder-${BLUE}` }))?.text).toBe('●')
+  expect((await ui.find({ key: `swatch-equipe:coder-${ROLE_COLOR['equipe:coder']}` }))?.props.label).toBe(`✓ ${ROLE_COLOR['equipe:coder']}`)
+  expect((await ui.find({ key: `swatch-equipe:coder-${BLUE}` }))?.props.label).toBe(BLUE)
   expect(await ui.find({ key: 'default-equipe:coder' })).toBe(undefined)
+  // Un choix ferme la grille.
   await ui.press({ key: `swatch-equipe:coder-${BLUE}` })
+  expect(await ui.find({ key: `swatch-equipe:coder-${BLUE}` })).toBe(undefined)
+  // Une seule grille à la fois.
+  await ui.press({ key: 'color-equipe:coder' })
+  await ui.press({ key: 'color-lead' })
+  expect(await ui.find({ key: `swatch-equipe:coder-${BLUE}` })).toBe(undefined)
   await ui.press({ key: `swatch-lead-${RED}` })
-  expect((await ui.find({ key: `swatch-equipe:coder-${BLUE}` }))?.text).toBe('✓')
   expect(w.kept.get('colors')).toEqual({ 'equipe:coder': BLUE, lead: RED })
+  await ui.press({ key: 'color-equipe:coder' })
+  expect((await ui.find({ key: `swatch-equipe:coder-${BLUE}` }))?.props.label).toBe(`✓ ${BLUE}`)
   await ui.press({ key: 'default-equipe:coder' })
   expect(w.kept.get('colors')).toEqual({ lead: RED })
   await ui.press({ key: 'reset-colors' })
   expect(w.kept.get('colors')).toEqual({})
   expect(await ui.find({ key: 'reset-colors' })).toBe(undefined)
-  await ui.press({ key: 'colors-close' })
-  expect(await words(ui)).toContain('Recent events')
+  await ui.press({ key: 'settings-close' })
+  expect(await words(ui)).toContain('Log')
   await ui.unmount()
 })
 
@@ -179,7 +190,7 @@ test('/equipe-color et /equipe color : ouvrir, régler, remettre, sans appel au 
   expect(w.opened).toBe(2)
   const ui = await mount(w, $)
 
-  expect(await ui.find({ key: 'colors-close' })).toBeDefined()
+  expect(await ui.find({ key: 'settings-close' })).toBeDefined()
   expect((await color($, 'codeur bleu')).text).toBe(`Coder: ${BLUE}.`)
   expect((await run($, 'color Prête-plume #abc')).text).toBe(`Ghostwriter: #AABBCC. ${LOCALES.en.faintColor}`)
   expect(w.kept.get('colors')).toEqual({ 'equipe:coder': BLUE, 'equipe:ghostwriter': '#AABBCC' })
@@ -195,7 +206,7 @@ test('/equipe-color et /equipe color : ouvrir, régler, remettre, sans appel au 
   // Demander le panneau referme la section.
   await run($, 'panel')
   await w.clock.advance(100)
-  expect(await ui.find({ key: 'colors-close' })).toBe(undefined)
+  expect(await ui.find({ key: 'settings-close' })).toBe(undefined)
   await ui.unmount()
 })
 
@@ -211,18 +222,20 @@ test('le choix gardé revient après un redémarrage, et les textes suivent la l
   const ui = await mount(w, $)
 
   expect([...(await painted(ui, 'Lead', { in: 'card-lead' }))]).toEqual([colorOf('lead')])
-  await ui.press({ key: 'colors-open' })
+  await ui.press({ key: 'settings-open' })
   const found = await words(ui)
 
   // Un membre connu par sa seule couleur gardée a sa ligne.
   expect([...(await painted(ui, 'Codeur'))]).toEqual([BLUE])
   expect([...(await painted(ui, 'Traducteur technique'))]).toEqual([RED])
 
-  for (const text of ['Couleurs', 'Éclaireur', 'Prête-plume']) {
+  for (const text of ['Paramètres', 'Rôles', 'Éclaireur', 'Prête-plume']) {
     expect(found).toContain(text)
   }
 
-  for (const [key, text] of [['colors-close', 'Fermer'], ['default-equipe:coder', 'Par défaut'], ['reset-colors', 'Tout remettre par défaut']]) {
+  await ui.press({ key: 'color-equipe:coder' })
+
+  for (const [key, text] of [['settings-close', 'Fermer'], ['default-equipe:coder', 'Par défaut'], ['reset-colors', 'Tout remettre par défaut']]) {
     expect((await ui.find({ key }))?.text).toBe(text)
   }
 
@@ -236,7 +249,7 @@ test('une panne du store laisse les couleurs par défaut, sans rien bloquer', as
   await start(w, $)
   const ui = await mount(w, $)
 
-  await ui.press({ key: 'colors-open' })
+  await ui.press({ key: 'settings-open' })
   expect([...(await painted(ui, 'Coder'))]).toEqual([ROLE_COLOR['equipe:coder']])
   // Le choix vaut pour la session.
   expect((await color($, 'coder blue')).text).toBe(`Coder: ${BLUE}.`)

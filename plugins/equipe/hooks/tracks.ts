@@ -73,9 +73,12 @@ export const keepTracks = (ids: Set<string>) => {
   }
 }
 
-/** La même source tant que les périodes ne changent pas ; `until` : quand il faudra la redessiner. */
-export const keptTrack = (id: string, spans: Span[], from: number, now: number, end: number | null, color: string) => {
-  const key = `${from} ${end} ${color} ${spans.map(s => `${s.from}:${s.to}:${s.kind}`).join(' ')}`
+/**
+ * La même source tant que les périodes ne changent pas ; `until` : quand il faudra la redessiner. `alt` est dans la
+ * clé : une légende qui change (la langue) recharge l'image, qui doit alors repartir de l'heure présente.
+ */
+export const keptTrack = (id: string, spans: Span[], from: number, now: number, end: number | null, color: string, alt = '') => {
+  const key = `${from} ${end} ${color} ${alt} ${spans.map(s => `${s.from}:${s.to}:${s.kind}`).join(' ')}`
   const last = drawn.get(id)
 
   if (last && last.key === key && now >= last.at && now < last.until) {

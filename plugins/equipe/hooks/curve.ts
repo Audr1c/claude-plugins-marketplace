@@ -49,7 +49,8 @@ export const curveAlt = (lang: Lang, { recent, flow }: Activity, now: number, is
 
 /** Au-delà, la courbe est redessinée même sans rien de nouveau. */
 const KEEP_MS = 10_000
-const drawn = new Map<string, { key: string; at: number; source: string }>()
+type Kept = { key: string; source: string; alt: string; until: number; at: number }
+const drawn = new Map<string, Kept>()
 
 export const forgetCurve = (id: string) => {
   drawn.delete(id)
@@ -64,25 +65,32 @@ export const keepCurves = (ids: Set<string>) => {
   }
 }
 
-/** La même source tant que rien ne change : le bureau ne recharge pas l'image. */
-export const keptCurve = (id: string, activity: Activity, now: number, color: string, step = STEP_MS) => {
-  const key = `${color} ${step} ${activity.recent.join(' ')} ${activity.flow.map(f => `${f.at}:${f.read}:${f.wrote}`).join(' ')}`
+/**
+ * La même source et la même légende tant que rien ne change : le bureau recharge l'image dès que l'une des deux
+ * change, et l'animation repart alors de l'heure du dessin (la courbe recule). La légende, qui compte la dernière
+ * minute, est donc figée avec la source. `step` n'est pas dans la clé : il attend le prochain dessin.
+ * `until` : quand il faudra redessiner, pour qu'un rechargement imprévu ne recule jamais de plus.
+ */
+export const keptCurve = (id: string, activity: Activity, now: number, color: string, step = STEP_MS, lang: Lang = 'en', isMeasured = false) => {
+  const key = `${color} ${lang} ${isMeasured} ${activity.recent.join(' ')} ${activity.flow.map(f => `${f.at}:${f.read}:${f.wrote}`).join(' ')}`
   const last = drawn.get(id)
 
-  if (last && last.key === key && now - last.at >= 0 && now - last.at < KEEP_MS) {
-    return last.source
+  if (last && last.key === key && now >= last.at && now < last.until) {
+    return last
   }
 
-  const source = curveSvg(activity, now, color, step)
+  const next = { key, at: now, until: now + KEEP_MS, source: curveSvg(activity, now, color, step), alt: curveAlt(lang, activity, now, isMeasured) }
 
-  drawn.set(id, { key, at: now, source })
+  drawn.set(id, next)
 
-  return source
+  return next
 }
 
 /** La partie après `now` est la retombée déjà connue : cachée à droite, le défilement la révèle. */
 export const curveSvg = ({ recent, flow }: Activity, now: number, color: string, step = STEP_MS) => {
-  const toX = (at: number) => Math.round(WIDTH + ((at - now) * WIDTH) / SPAN_MS)
+  // `at` et `now` arrondis chacun de leur côté : d'un dessin à l'autre tous les points glissent d'autant, sans trembler.
+  const unit = SPAN_MS / WIDTH
+  const toX = (at: number) => WIDTH + Math.round(at / unit) - Math.round(now / unit)
   // Multiples absolus de `step` : un point passé est le même d'un dessin à l'autre.
   const first = Math.ceil((now - SPAN_MS - 1000) / step)
   const last = Math.floor((now + SPAN_MS + 1000) / step)

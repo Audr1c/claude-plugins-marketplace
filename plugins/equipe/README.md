@@ -6,12 +6,19 @@ A team mode for Claude Code: Claude plans and delegates to specialized agents, a
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/panel-dark.png">
-    <img src="docs/en/panel-light.png" width="460" alt="The Team panel: tokens per model, timeline of the agents, their cards, recent events, and an added member, Translator">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/team-dark.png">
+    <img src="docs/en/team-light.png" width="760" alt="Drawing of the team at work, each member at a desk. You give a task, Add a CSV export, to the lead, who plans and reviews. The lead delegates to the scout, researcher, maker, writer, ghostwriter, critic and coder, and each one hands back its work. The coder delegates the tests to the checker.">
   </picture>
 </p>
 
-<sub>Images rendered from the mod's own code, with made-up data (see [outils/visuels](../../outils/visuels)).</sub>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/panel-dark.png">
+    <img src="docs/en/panel-light.png" width="460" alt="The Team panel: tokens per model, timeline of the agents, their cards with the steps of each one, the log, and an added member, Translator">
+  </picture>
+</p>
+
+<sub>Apart from the drawing of the team, the images are rendered from the mod's own code, with made-up data (see [outils/visuels](../../outils/visuels)).</sub>
 
 ## Installation
 
@@ -33,7 +40,7 @@ Then type `/reload-plugins` in Claude Code, or restart the app. If `claude` is n
 | `/equipe-add <member>` | adds a member to your team |
 | `/equipe-panel` | opens the panel alone; it also follows subagents launched outside the mode |
 | `/equipe-lang en` · `fr` | picks the panel's language |
-| `/equipe-color` | changes the [colors](#colors) of the team |
+| `/equipe-color` | opens the [settings](#settings), or changes a color |
 | `/equipe-update` | looks for a [new version](#updates) |
 
 Claude Code suggests these commands in its menu when you type `/equipe`. The forms with a space (`/equipe add …`, `/equipe off`, and so on) work too.
@@ -81,38 +88,53 @@ At the top, a bar splits the tokens by model. The timeline then shows who worked
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/en/card-dark.png">
-    <img src="docs/en/card-light.png" width="560" alt="An agent's card: model, effort, duration, task, current action, calls and tokens, curve, context, modified files">
+    <img src="docs/en/card-light.png" width="560" alt="An agent's card: model, effort, duration, a chevron to collapse it, task, a bubble with the last two steps and the one in progress, calls and tokens, curve, context, modified files">
   </picture>
 </p>
 
 | On the card | What it says |
 |---|---|
 | First line | state, name, model, effort (from one bar for low to five for max) and duration |
-| Task, then action | what it was given, and what it is doing right now |
+| Task, then activity bubble | what it was given, then its last two steps with their duration, and the one in progress; when the agent is thinking, the step is a short excerpt of its thoughts |
 | Alert and task list | the same call failing several times, and the planned steps; only when there are any |
-| Figures | tool calls, tokens written (↑), new tokens read (↓), and tokens re-read from the cache, kept apart |
+| Figures | tool calls, tokens written (↑), new tokens read (↓), and tokens read from the cache ("cache read"), kept apart |
 | Curve | the last minute: a bump at the end of each response, tokens written above and read below, and one tick per tool call |
-| Context | share of the agent's compaction limit already taken (`autoCompactWindow` in its file: 200k for `coder`, `maker`, `critic` and `ghostwriter`; 150k for `researcher`; 100k for `scout`, `checker` and `writer`) |
-| Last line | modified files, lines added and removed, buttons to collapse the card or open the agent's conversation |
+| Context | share of the agent's compaction limit already taken: the max context chosen in the [settings](#settings) or, by default, the one in its file (`autoCompactWindow`: 200k for `coder`, `maker`, `critic` and `ghostwriter`; 150k for `researcher`; 100k for `scout`, `checker` and `writer`) |
+| Last line | modified files, lines added and removed, button to open the agent's conversation |
 
-The two halves of the curve have different scales, so their heights cannot be compared. Everywhere else, a token total adds up new tokens read and tokens written, without the cache. A finished agent collapses after 5 seconds, a failed one stays open. Click a collapsed line to open it again. Past 12 open cards, the oldest agents collapse too. At the very bottom, the log keeps the last 1000 events, in pages of 100 (50 past 12 active agents, or outside the desktop app and the terminal). A repeated event stays on one line, with a counter (×2). `/clear` and `/resume` reset the panel.
+The two halves of the curve have different scales, so their heights cannot be compared. Everywhere else, a token total adds up new tokens read and tokens written, without the cache.
 
-## Colors
+A finished agent collapses after 5 seconds, a failed one stays open. The chevron at the top right opens or collapses a card, and a click on a collapsed line opens it again. At the top of the panel, "Collapse all" collapses every card at once, including those of agents at work; an agent launched afterwards opens as usual. Past 12 open cards, the oldest agents collapse too. When an agent has ended, a broom next to the chevron removes it from the panel; its tokens still count.
 
-`/equipe-color`, or the "Colors" button at the bottom of the panel, opens a section with a row of dots for each role and each member: click one to pick it, and "Default" to go back. Your choices are kept on your computer, from one conversation to the next. The same thing works by command:
+Under the cards, the log keeps the last 1000 events, in pages of 100 (50 past 12 active agents, or outside the desktop app and the terminal). A repeated event stays on one line, with a counter (×2). The log has its own broom, which empties the display without deleting anything; a button then shows the hidden events again. `/clear` and `/resume` reset the panel.
+
+## Settings
+
+The "Settings" button at the bottom of the panel, or `/equipe-color`, opens this page:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/settings-dark.png">
+    <img src="docs/en/settings-light.png" width="460" alt="The Settings page of the panel: max context and color of each role, then the report sent back to the lead, the task message written by the lead, the number of agents in parallel, and the language">
+  </picture>
+</p>
+
+| Setting | What you can choose |
+|---|---|
+| Max context, per role | 100k, 150k, 200k, 300k or 400k; an asterisk marks the default. It applies to the agents launched from then on, and can only lower the model's own window. The lead keeps the session's. For a member you added, the page only shows the value: set it in the member's file (`autoCompactWindow`) |
+| Color, per role and per member | click the swatch to open a grid, then pick a color; "Default" goes back |
+| Report sent back to the lead | short, normal (the default) or detailed |
+| Task message written by the lead | essentials only, or complete (the default) |
+| Agents in parallel | no limit (the default), or at most 1, 2, 3, 4, 6 or 8 at work at the same time. Past the limit, a launch is refused, and the lead (or the agent that asked for it) is told to wait or to do that part itself |
+| Interface language | English or French, like `/equipe-lang` |
+
+Your choices are kept on your computer, from one conversation to the next. Colors can also be changed by command:
 
 | Command | Effect |
 |---|---|
 | `/equipe-color coder blue` | changes the color of a role or a member (a common name, `#RGB` or `#RRGGBB`) |
 | `/equipe-color coder default` | gives it back its default color |
 | `/equipe-color reset` | puts all the colors back to default |
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/colors-dark.png">
-    <img src="docs/en/colors-light.png" width="460" alt="The Colors section of the panel: a row of dots for each role and member">
-  </picture>
-</p>
 
 ## Your writing style (optional)
 
@@ -141,7 +163,8 @@ claude plugin update equipe@audr1c
 - Tokens only come in at the end of each model response, so the figures move in steps. Files changed by a Bash command are not counted, only those that go through Edit and Write.
 - The panel is made for the desktop app. The code also covers the terminal, with small bars for the calls instead of the curve, but this has not been checked in real use yet. Elsewhere, the panel is static and has no timeline.
 - The panel sends none of your data. It only reads the published version number on GitHub, once a day at most and each time you ask for a check; `/equipe-update off` stops the daily reading.
-- The panel never shows the text of a Bash command, only its description or, failing that, the program's name. File names and the agents' searches are visible, so keep that in mind before you share a screenshot.
+- When an agent runs a Bash command, the panel does not show its text, only its description or, failing that, the program's name. File names and the agents' searches are visible. The excerpt of an agent's thoughts and the report on a finished card can also quote a file or a command, so keep that in mind before you share a screenshot. The plugin does not write the excerpt of the thoughts to disk or keep it in the log.
+- The max context setting relies on a behavior of Claude Code that is not documented and could change.
 
 ## Structure
 
