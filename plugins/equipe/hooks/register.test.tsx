@@ -485,6 +485,74 @@ test('le contexte d’un sous-agent prend sa fenêtre et avertit à 80 %', async
   await ui.unmount()
 })
 
+const member = (type: string) => ({ id: 'id-Exporteur', type, contextWindowSize: 1_000_000, tokenCount: 0, taskStatus: 'running' })
+
+/** Tout le panneau : la barre est dessinée hors de la zone de la carte. */
+const panelWords = async ($: any) => {
+  const ui = await mount($)
+  const text = await words(ui)
+
+  await ui.unmount()
+
+  return text
+}
+
+/** Le panneau après une réponse de 76 000 tokens du sous-agent. */
+const afterStep = async ($: any, on: any) => {
+  model(on)
+  const id = await launch($)
+
+  await drain(step($, { agentId: id }))
+
+  return panelWords($)
+}
+
+test('la barre d’un sous-agent se mesure à la limite de son fichier', async ($: any, on: any) => {
+  const read: string[] = []
+
+  engine(on, [member('equipe:coder')])
+  on('fs.read', (_: any, e: any) => {
+    read.push(e.path)
+
+    return { value: '---\nname: coder\nautoCompactWindow: 200000\n---\nTexte' }
+  })
+  const card = await afterStep($, on)
+
+  expect(card).toContain('38 %')
+  expect(card).toContain('76 k / 200 k tokens')
+  expect(read.some(path => path.endsWith('/agents/coder.md'))).toBe(true)
+})
+
+test('sans limite dans son en-tête, un sous-agent se mesure à la fenêtre du modèle', async ($: any, on: any) => {
+  engine(on, [member('equipe-sans-limite')])
+  on('fs.read', () => ({ value: '---\nname: x\n---\nautoCompactWindow: 100000' }))
+  const card = await afterStep($, on)
+
+  expect(card).toContain('8 %')
+  expect(card).toContain('76 k / 1 M tokens')
+})
+
+test('un fichier d’agent illisible laisse la fenêtre du modèle', async ($: any, on: any) => {
+  engine(on, [member('equipe-illisible')])
+  on('fs.read', () => ({ deny: 'ENOENT' }))
+
+  expect(await afterStep($, on)).toContain('76 k / 1 M tokens')
+})
+
+test('la barre du lead se mesure à sa fenêtre de compaction', async ($: any, on: any) => {
+  engine(on)
+  model(on)
+  on('session.usage', () => ({
+    value: { startedAt: 0, context: { window: 1_000_000, breakdown: { isAutoCompactEnabled: true, rawMaxTokens: 400_000 } }, rateLimits: [] },
+  }))
+  await $.turn.start({ text: 'Ajoute un export CSV', turnId: 't1' })
+  await drain(step($))
+  const card = await panelWords($)
+
+  expect(card).toContain('19 %')
+  expect(card).toContain('76 k / 400 k tokens')
+})
+
 test('« Aucun signe » se tait tant que le flux est ouvert', SLOW, async ($: any, on: any) => {
   // Le dernier signe de vie date de plus de 90 s pour la carte.
   engine(on, [], {}, [], Date.now() - 200_000)

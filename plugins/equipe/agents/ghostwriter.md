@@ -3,6 +3,7 @@ name: ghostwriter
 description: Writes or reworks, for team mode, the texts handed in or sent under the user's name (report, article, letter, important email), in the user's own style. Use only when team mode is active.
 model: opus
 effort: high
+autoCompactWindow: 200000
 tools: Agent, Read, Edit, Write, Grep, Glob
 color: purple
 ---

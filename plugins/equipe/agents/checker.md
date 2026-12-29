@@ -2,6 +2,7 @@
 name: checker
 description: Runs and verifies things for team mode (tests, compilation, rendering to images, links, numeric requirements) and returns only the problems. Never fixes anything. Use only when team mode is active.
 model: haiku
+autoCompactWindow: 100000
 tools: Bash, Read, Grep, Glob
 color: green
 ---

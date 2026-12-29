@@ -2,6 +2,7 @@
 name: scout
 description: Finds where things are for team mode, read-only - a file, a definition, a call, a passage in a course, a PDF or notes. Returns locations. Use only when team mode is active.
 model: haiku
+autoCompactWindow: 100000
 tools: Read, Grep, Glob, Bash
 color: blue
 ---

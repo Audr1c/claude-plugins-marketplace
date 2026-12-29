@@ -469,9 +469,88 @@ const sync = async ($: EngineInterface) => {
 
 const PHASES: Record<string, Phase> = { thinking: 'thinking', text: 'text', tool: 'tool', input: 'tool' }
 
-/** La fenêtre du modèle de l'agent, si l'application la donne. */
-const windowOf = async ($: EngineInterface, id: string) =>
-  id === LEAD ? (await $.session.usage()).context.window : (await $.agent.list()).find(i => i.id === id)?.contextWindowSize
+/** `autoCompactWindow` par type d'agent, lu dans son fichier ; une lecture ratée n'est pas retenue. */
+const compactions = new Map<string, Promise<number | undefined>>()
+
+/** Les fichiers où un type d'agent peut être défini, le premier lisible l'emporte ; aucun pour les types de l'application. */
+const agentFiles = async ($: EngineInterface, type: string) => {
+  const own = /^equipe:([\w-]+)$/.exec(type)
+
+  if (own) {
+    return [`${$.plugin.root}/agents/${own[1]}.md`]
+  }
+
+  if (!/^equipe-[^/\\]+$/.test(type)) {
+    return []
+  }
+
+  // Un membre du projet passe avant celui de l'utilisateur.
+  const home = await $.env.get('HOME').catch(() => undefined)
+
+  return [`.claude/agents/${type}.md`, ...(home ? [`${home}/.claude/agents/${type}.md`] : [])]
+}
+
+const readCompaction = async ($: EngineInterface, type: string) => {
+  for (const path of await agentFiles($, type)) {
+    let text: string
+
+    try {
+      text = await $.fs.read(path)
+    } catch {
+      continue
+    }
+
+    // L'en-tête seul : le corps de la fiche peut citer le réglage.
+    const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? ''
+
+    return Number(/^autoCompactWindow:[ \t]*(\d+)/m.exec(header)?.[1]) || undefined
+  }
+
+  throw new Error(`aucune définition lisible pour ${type}`)
+}
+
+const compactionOf = ($: EngineInterface, type: string) => {
+  let found = compactions.get(type)
+
+  if (!found) {
+    found = readCompaction($, type).catch(() => {
+      compactions.delete(type)
+
+      return undefined
+    })
+    compactions.set(type, found)
+  }
+
+  return found
+}
+
+/** La fenêtre de compaction du lead, à défaut celle de son modèle. */
+const leadWindow = async ($: EngineInterface) => {
+  try {
+    // `summary` estime sur place, sans requête ; `full` en enverrait.
+    const { context } = await $.session.usage({ breakdown: 'summary' })
+
+    return context.breakdown?.isAutoCompactEnabled ? context.breakdown.rawMaxTokens : context.window
+  } catch {
+    return (await $.session.usage()).context.window
+  }
+}
+
+/** La limite de l'agent : sa fenêtre de compaction, à défaut celle de son modèle, si l'application la donne. */
+const windowOf = async ($: EngineInterface, id: string) => {
+  if (id === LEAD) {
+    return leadWindow($)
+  }
+
+  const info = (await $.agent.list()).find(i => i.id === id)
+  const size = info?.contextWindowSize
+
+  if (!info?.type || !size) {
+    return size
+  }
+
+  return Math.min((await compactionOf($, info.type)) ?? size, size)
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -495,6 +574,7 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     if (e.reason === 'clear' || e.reason === 'resume') {
       misses.clear()
+      compactions.clear()
       push($, null)
     }
 
@@ -727,7 +807,7 @@ export const register: Register = on => {
             const tokens = usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens + usage.output_tokens
 
             push($, (t, now) => flowed(t, id, now, usage))
-            // La fenêtre du modèle se lit à côté : ni la réponse ni les tokens n'en dépendent.
+            // La limite de l'agent se lit à côté : ni la réponse ni les tokens n'en dépendent.
             void windowOf($, id).then(
               window => push($, t => patchKnown(t, id, a => ({ ...a, context: tokens > 0 && window ? { tokens, window } : null }))),
               () => undefined,
@@ -783,6 +863,29 @@ export const register: Register = on => {
     } finally {
       push($, (t, now) => callEnds(t, id, now, e.tool_use_id))
     }
+  })
+
+  // ---------- à droite du pied du prompt ----------
+  // ⁂ ouvre le panneau, toujours là. La zone est commune à tous les mods : ce que dessinent les autres reste, par next(e).
+
+  on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
+    const beneath = await next(e)
+    const { Box, Button } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="row" columnGap={1}>
+        {beneath}
+        <Button
+          key="footer-team"
+          plain
+          onPress={async () => {
+            await openPane($)
+          }}
+        >
+          ⁂
+        </Button>
+      </Box>
+    )
   })
 
   // ---------- le panneau ----------
@@ -939,7 +1042,7 @@ export const register: Register = on => {
       return <Svg source={source} alt={curveAlt(lang, a, now, isMeasured(a))} height={48} />
     }
 
-    /** La part de la fenêtre du modèle occupée par la dernière requête. */
+    /** La part de la limite de l'agent occupée par la dernière requête, et les deux nombres en dessous. */
     const context = (a: Agent) => {
       if (!a.context) {
         return null
@@ -947,18 +1050,27 @@ export const register: Register = on => {
 
       const percent = Math.min(100, Math.round((a.context.tokens * 100) / a.context.window))
       const height = e.surface === 'terminal' ? 1 : 0.3
+      // Un million rond s'écrit « 1M », pas « 1.0M ».
+      const size = (n: number) => tx.count(n).replace(/[.,]0(?=\s?M)/, '')
 
       return (
-        <Box flexDirection="row" alignItems="center" columnGap={1}>
-          <Text dimColor size="caption">
-            {tx.context}
-          </Text>
-          <Box flexDirection="row" flexGrow={1} height={height} backgroundColor="promptBorder">
-            <Box width={`${percent}%`} height={height} backgroundColor={percent >= 80 ? 'warning' : colorOf(a.name, a.color)} />
+        <Box flexDirection="column">
+          <Box flexDirection="row" alignItems="center" columnGap={1}>
+            <Text dimColor size="caption">
+              {tx.context}
+            </Text>
+            <Box flexDirection="row" flexGrow={1} height={height} backgroundColor="promptBorder">
+              <Box width={`${percent}%`} height={height} backgroundColor={percent >= 80 ? 'warning' : colorOf(a.name, a.color)} />
+            </Box>
+            <Text dimColor tabular size="caption">
+              {tx.percent(percent)}
+            </Text>
           </Box>
-          <Text dimColor tabular size="caption">
-            {tx.percent(percent)}
-          </Text>
+          <Box flexDirection="row" justifyContent="center">
+            <Text dimColor tabular size="caption">
+              {tx.contextSize(size(a.context.tokens), size(a.context.window))}
+            </Text>
+          </Box>
         </Box>
       )
     }
@@ -1144,10 +1256,13 @@ export const register: Register = on => {
       )
     }
 
+    // Dans une rangée : un bouton à cadre ne s'étire pas sur toute la largeur.
     const openColors = (
-      <Button key="colors-open" plain dimColor onPress={() => showSettings($, true)}>
-        {tx.colors}
-      </Button>
+      <Box flexDirection="row">
+        <Button key="colors-open" onPress={() => showSettings($, true)}>
+          {tx.colors}
+        </Button>
+      </Box>
     )
 
     const updates = updateLine(

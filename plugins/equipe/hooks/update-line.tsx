@@ -57,15 +57,15 @@ export const updateLine = (
           <Text dimColor>{t.how}</Text>
           <Text mono>{UPDATE_COMMAND}</Text>
           <Box flexDirection="row">
-            <Button key="update-copy" plain dimColor onPress={press => copy(UPDATE_COMMAND, press.surface)}>
+            <Button key="update-copy" onPress={press => copy(UPDATE_COMMAND, press.surface)}>
               {t.copy}
             </Button>
           </Box>
         </Box>
       )}
-      <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+      <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2}>
         <Text dimColor>{[`equipe ${current ?? '?'}`, ...status].join(' · ')}</Text>
-        <Button key={`update-check-${clicks}`} plain dimColor onPress={check}>
+        <Button key={`update-check-${clicks}`} onPress={check}>
           {t.check}
         </Button>
       </Box>

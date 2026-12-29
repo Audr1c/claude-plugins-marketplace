@@ -2,6 +2,7 @@
 name: researcher
 description: Looks up and checks information for team mode, on the web and in the documents provided, with a source for every claim. Use only when team mode is active.
 model: sonnet
+autoCompactWindow: 150000
 tools: WebSearch, WebFetch, Read, Grep, Glob
 color: cyan
 ---
