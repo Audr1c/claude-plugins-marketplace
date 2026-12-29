@@ -1,4 +1,4 @@
-// Un contrôle cliqué garde le focus et fait trembler le panneau : il doit changer de clé, lui seul.
+// Un contrôle cliqué garde le focus, qui peut contribuer aux sauts sans les expliquer tous (voir `steady.ts`) : lui seul change de clé.
 import { expect, test } from 'claude-code/testing'
 
 import { NO_PRESSES, PRESSED_MAX, countPress, freshControls } from './fresh'

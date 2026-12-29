@@ -20,6 +20,7 @@ import { updateLine } from './update-line'
 import { UPDATE_WORDS, answerUpdate, checkUpdates, isBusy, startInstall, watchUpdates } from './updates'
 import type { Heard, Note, Row } from './team'
 import { keepTracks, keptTrack } from './tracks'
+import { steady } from './steady'
 
 const PANE = 'equipe'
 const POLL_MS = 1000
@@ -668,6 +669,7 @@ const windowOf = async ($: EngineInterface, id: string) => {
 }
 
 export const register: Register = on => {
+  steady(on, PANE)
   on('session.start', async ($, e, next) => {
     // Sans attendre : une panne du store laisse l'anglais, sans rien retenir.
     void loadLang($)

@@ -1416,6 +1416,26 @@ test('tout replier ferme les cartes d’un coup ; un agent lancé ensuite s’ou
   await ui.unmount()
 })
 
+test('le garde-fou de défilement est branché : la remontée juste après un appui rend la position', async ($: any, on: any) => {
+  engine(on)
+  let got: number | undefined
+  on('ui.scroll', (_: any, e: any) => {
+    got = e.offset
+
+    return {}
+  })
+  const ui = await mount($)
+  await ui.press({ key: 'settings-open' })
+  // Sans descente avant, seule la règle du clic peut jouer ; la position d'avant est `offset - by`.
+  // 30 ms réelles : le garde-fou lit `Date.now`, et l'environnement de test n'a pas `setTimeout` dans ses types.
+  const later = Date.now() + 30
+  while (Date.now() < later) {}
+  await $.ui.scroll({ component: 'Pane', requestId: 'equipe', offset: 0, by: -6, bodyRows: 10, contentRows: 40, origin: { kind: 'person' } })
+
+  expect(got).toBe(6)
+  await ui.unmount()
+})
+
 test('au bureau, les boutons du haut et des lignes entourent une boîte, donc sans cadre', async ($: any, on: any) => {
   engine(on)
   const id = await launch($)
