@@ -9,7 +9,7 @@
     {
       "name": "tracker-bars",
       "description": "Bars above the prompt: 5-hour window, week and context usage with a pace marker, in claude-usage-tracker's colors. English or French.",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "author": {
         "name": "Audr1c"
       },
@@ -30,8 +30,8 @@
     },
     {
       "name": "equipe",
-      "description": "Mode équipe pour tout type de travail : Opus planifie, des agents spécialisés exécutent. Avec un panneau qui montre les agents en direct.",
-      "version": "0.2.1",
+      "description": "Team mode for any kind of work: Opus plans, specialized agents do the work, and you can add your own. With a live panel of the agents. English or French.",
+      "version": "0.6.0",
       "author": {
         "name": "Audr1c"
       },

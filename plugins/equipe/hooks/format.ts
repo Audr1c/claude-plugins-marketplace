@@ -1,51 +1,84 @@
-import type { Status } from '../types'
+import type { Lang, Status } from '../types'
+import { LOCALES } from './locales'
 
-export const TERRACOTTA = '#D97757'
-const ROLE_COLOR: Record<string, string> = {
-  lead: '#8B6FB0',
-  codeur: TERRACOTTA,
-  artisan: '#C99A2E',
-  plume: '#C2648C',
-  éclaireur: '#6A9BCC',
-  chercheur: '#3E9C9C',
-  contrôleur: '#788C5D',
-  critique: '#C0504D',
-  // Anciens rôles, encore présents dans l'historique affiché.
-  builder: TERRACOTTA,
-  scout: '#6A9BCC',
-  runner: '#788C5D',
+/** Le gris des tokens lus et des agents sans couleur propre. */
+export const GREY = '#8A8A8A'
+/** La palette « Douce » ; l'ordre est celui de la section « Couleurs ». */
+export const ROLE_COLOR: Record<string, string> = {
+  lead: '#8B6FD0',
+  'equipe:scout': '#4E92DC',
+  'equipe:researcher': '#2A9D8F',
+  'equipe:coder': '#E07A3F',
+  'equipe:maker': '#B58A1C',
+  'equipe:writer': '#DB6A9B',
+  'equipe:ghostwriter': '#A9559F',
+  'equipe:checker': '#5E9A4B',
+  'equipe:critic': '#CC4B4B',
 }
 
-export const colorOf = (name: string) => ROLE_COLOR[name] ?? '#8A8A8A'
+/**
+ * Pour les membres ajoutés. Mesurées : écart OKLab d'au moins 11 avec chaque rôle et de 12 entre elles,
+ * contraste d'au moins 3 en clair et en sombre. Au-delà de cinq membres présents, elles se répètent.
+ */
+export const MEMBER_COLORS = ['#2F6BFF', '#D633D6', '#8A3FFC', '#0078A8', '#D80084']
 
-const MODEL_COLOR: Record<string, string> = {
-  Opus: '#8B6FB0',
-  Sonnet: TERRACOTTA,
-  Haiku: '#6A9BCC',
-}
+/** Un membre ajouté par l'utilisateur : `~/.claude/agents/equipe-<nom>.md`. */
+export const isMember = (name: string) => name.startsWith('equipe-')
 
-export const modelColor = (family: string) => MODEL_COLOR[family] ?? '#8A8A8A'
+/** La couleur tirée du nom ; `taken`, celles des autres membres présents, est évité tant qu'il en reste. */
+export const memberColor = (name: string, taken: string[] = []) => {
+  let hash = 0
 
-export const STATUS: Record<Status, { icon: string; word: string; color: string }> = {
-  running: { icon: '●', word: 'En cours', color: 'text' },
-  waiting: { icon: '◌', word: 'En attente', color: 'inactive' },
-  done: { icon: '✓', word: 'Terminé', color: 'success' },
-  failed: { icon: '✗', word: 'Échec', color: 'error' },
-  stopped: { icon: '■', word: 'Arrêté', color: 'warning' },
-}
-
-export const duration = (ms: number) => {
-  const s = Math.max(0, Math.floor(ms / 1000))
-  const pad = (n: number) => String(n).padStart(2, '0')
-
-  if (s < 60) {
-    return `${s} s`
+  for (const c of name) {
+    hash = (hash * 31 + c.charCodeAt(0)) >>> 0
   }
 
-  return s < 3600 ? `${Math.floor(s / 60)} min ${pad(s % 60)}` : `${Math.floor(s / 3600)} h ${pad(Math.floor((s % 3600) / 60))}`
+  const order = MEMBER_COLORS.map((_, i) => MEMBER_COLORS[(hash + i) % MEMBER_COLORS.length]!)
+
+  return order.find(c => !taken.includes(c)) ?? order[0]!
 }
 
-export const count = (n: number) => (n < 1000 ? String(Math.round(n)) : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0).replace('.', ',')} k`)
+/** `own` : la couleur retenue au lancement d'un membre. */
+export const colorOf = (name: string, own?: string) => own ?? ROLE_COLOR[name] ?? (isMember(name) ? memberColor(name) : GREY)
+
+/** La colonne des noms de la frise. */
+export const NAME_WIDTH = 12
+
+const title = (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)}`
+
+/** Le nom d'un membre est coupé au-delà : le journal et la taille du panneau en dépendent. */
+const MEMBER_NAME_MAX = 28
+
+const memberName = (type: string) => {
+  const bare = type.slice('equipe-'.length).replace(/-+/g, ' ').trim()
+
+  return bare.length > MEMBER_NAME_MAX ? `${bare.slice(0, MEMBER_NAME_MAX - 1)}…` : bare
+}
+
+/** Le nom tel qu'on l'affiche, à partir du type d'agent gardé dans l'état. */
+export const displayName = (lang: Lang, name: string) => {
+  const roles: Record<string, string> = LOCALES[lang].roles
+  const bare = isMember(name) ? memberName(name) : name.replace(/^equipe:/, '')
+
+  return roles[name] ?? title(bare || name)
+}
+
+/** Un modèle prend la couleur d'un rôle : Opus le lead, Sonnet le codeur, Haiku l'éclaireur. */
+const MODEL_ROLE: Record<string, string> = { Opus: 'lead', Sonnet: 'equipe:coder', Haiku: 'equipe:scout' }
+
+export const modelColor = (family: string, chosen: Record<string, string> = {}) => {
+  const role = MODEL_ROLE[family]
+
+  return role === undefined ? GREY : colorOf(role, chosen[role])
+}
+
+export const STATUS: Record<Status, { icon: string; color: string }> = {
+  running: { icon: '●', color: 'text' },
+  waiting: { icon: '◌', color: 'inactive' },
+  done: { icon: '✓', color: 'success' },
+  failed: { icon: '✗', color: 'error' },
+  stopped: { icon: '■', color: 'warning' },
+}
 
 /** Mélange deux couleurs #RRGGBB : 0 donne la première, 1 la seconde. */
 export const mix = (a: string, b: string, t: number) => {

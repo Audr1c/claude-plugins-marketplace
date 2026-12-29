@@ -1,8 +1,9 @@
 // Builds the README images from the mods' real render output (harness.mjs) and screenshots them with Chrome.
-// Usage: TZ=Europe/Paris node build.mjs <marketplace repo dir> [text in the image path, to redo only those]
+// Usage: TZ=Europe/Paris node build.mjs <marketplace repo dir> [texts in the image paths, to redo only those]
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
+import { equipeScenario } from './scenario-equipe.mjs'
 
 const REPO = process.argv[2]
 const run = (bundle, sc) => JSON.parse(execFileSync('node', ['harness.mjs', bundle, sc], { encoding: 'utf8' }))
@@ -13,8 +14,13 @@ const tbPane = { title: 'Claude usage', isFocused: false, bodyColumns: 62, place
 const rgPane = { title: 'Réglages', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 80 }, view: {} }
 const MODE = { type: 'Text', props: { dimColor: true }, children: ['Auto'] }
 
+// The mod reads its own version, and the published one "on GitHub": both are the repository's manifest, so it is up to date.
+const published = plugin => {
+  const manifest = `${REPO}/plugins/${plugin}/.claude-plugin/plugin.json`
+  return { files: { '/plugin/x/.claude-plugin/plugin.json': manifest }, routes: { 'raw.githubusercontent.com': manifest } }
+}
 const tbScenario = lang => writeFileSync(`sc-tb-${lang}.json`, JSON.stringify({
-  ...base, server: 'latest.json', files: {}, engine: null, store: { lang },
+  ...base, server: 'latest.json', ...published('tracker-bars'), timers: true, engine: null, store: { lang },
   surfaces: [
     ...['mini', 'rythme', 'detail'].map(v => ({ name: v, component: 'AbovePrompt', props: BAND, state: { 'tracker-bars.variant': v } })),
     { name: 'pane', component: 'Pane', requestId: 'tracker-bars', props: tbPane },
@@ -33,10 +39,32 @@ const tb = run('./tracker-bars.mjs', 'sc-tb-fr.json')
 const tbEn = run('./tracker-bars.mjs', 'sc-tb-en.json')
 const rg = run('./reglages.mjs', 'sc-rg.json')
 
+// equipe: a recorded session is replayed first, then its pane, one card and its timeline are drawn, in each language.
+const eqScenario = lang => {
+  const props = { title: lang === 'fr' ? 'Équipe' : 'Team', isFocused: false, bodyColumns: 56, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
+  const surface = (name, more) => ({ name, component: 'Pane', requestId: 'equipe', surface: 'desktop', props, ...more })
+  writeFileSync(`sc-equipe-${lang}.json`, JSON.stringify({
+    ...base, ...published('equipe'), store: { lang }, ...equipeScenario(base.now, lang),
+    clients: Object.fromEntries(['card', 'timeline', 'journal', 'link'].map(n => [`./${n}.tsx`, `./equipe-${n}.mjs`])),
+    surfaces: [
+      // The writer's card folded by hand, to keep the picture short.
+      surface('pane', { press: ['fold-pl'] }),
+      surface('card', { pick: 'row-co', frame: true }),
+      // The banner's timeline leaves out the added member, to fit its card.
+      surface('frise', { pick: 'timeline', parent: true, without: 'track-tr' }),
+      // Last: it leaves the pane on its Colors section.
+      surface('colors', { press: ['colors-open'] }),
+    ],
+  }))
+  return run('./equipe.mjs', `sc-equipe-${lang}.json`)
+}
+const eq = eqScenario('fr')
+const eqEn = eqScenario('en')
+
 const CSS = `
 @font-face { font-family: Plex; src: local("IBM Plex Sans"), local("IBMPlexSans"); }
-:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; --error:#B53333; --success:#4A7030; }
-.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; --error:#F0857C; --success:#9CC27E; }
+:root, .light { --bg:#FAF9F5; --panel:#FFFFFF; --fg:#141413; --dim:#87867F; --line:#E8E6DC; --chrome:#F0EEE6; --soft:#F5F4EE; --code:#F0EEE6; --error:#B53333; --success:#4A7030; --warning:#8F5B00; }
+.dark { --bg:#1F1E1D; --panel:#262624; --fg:#F5F4EE; --dim:#A6A39A; --line:#3D3D3A; --chrome:#2B2A27; --soft:#30302E; --code:#30302E; --error:#F0857C; --success:#9CC27E; --warning:#E0B04A; }
 * { box-sizing:border-box; margin:0; }
 body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-serif; font-size:15px; color:var(--fg); }
 .mono, .btn, pre, code { font-family:"Cascadia Mono","DejaVu Sans Mono",monospace; }
@@ -64,6 +92,12 @@ body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-se
 .stack { display:flex; flex-direction:column; gap:18px; }
 .side img { max-width:100%; height:auto; }
 .side .body .box .box { width:auto; }
+.eq .t { white-space:pre-wrap; }
+.eq .t.trunc, .eq .t.trunc .t { white-space:pre; }
+.eq .btn { display:block; font-family:inherit; white-space:normal; border:none; background:none; padding:0; min-width:0; }
+.eq .btn.dim { color:var(--dim); }
+.eq img { flex-shrink:0; }
+.zoom { zoom:1.5; font-size:14px; line-height:1.5; padding:14px 16px; }
 .hl { display:inline-flex; outline:2px solid #D97757; outline-offset:3px; border-radius:8px; }
 `
 const page = (theme, body, width) =>
@@ -75,7 +109,27 @@ const chatEn = `<div class="msg"><div class="who">Claude</div>The tests pass. I 
 const promptEn = `<div class="prompt"><div class="ph">Reply to Claude…</div><div class="foot"><span>Opus 5.6</span><span>Auto</span></div></div>`
 const window_ = (inner, title = 'Claude · Code') => `<div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:8px">${title}</span></div>${inner}</div>`
 
+// equipe: the team's pane alone, its name in the title bar.
+const eqWindow = (theme, render, title) => page(theme, window_(`<div class="side eq" style="border:none"><div class="body">${render.pane}</div></div>`, title), 616)
+const eqCard = (theme, render) => page(theme, `<div class="win side eq zoom" style="width:470px">${render.card}</div>`, 761)
+
+const eqColors = (theme, render, title) => page(theme, window_(`<div class="side eq" style="border:none"><div class="body">${render.colors}</div></div>`, title), 616)
+
 const pages = {
+  // equipe, en anglais (README.md)
+  'plugins/equipe/docs/en/panel-light.png': eqWindow('light', eqEn, 'Team'),
+  'plugins/equipe/docs/en/panel-dark.png': eqWindow('dark', eqEn, 'Team'),
+  'plugins/equipe/docs/en/card-light.png': eqCard('light', eqEn),
+  'plugins/equipe/docs/en/card-dark.png': eqCard('dark', eqEn),
+  'plugins/equipe/docs/en/colors-light.png': eqColors('light', eqEn, 'Team'),
+  'plugins/equipe/docs/en/colors-dark.png': eqColors('dark', eqEn, 'Team'),
+  // equipe, en français (README.fr.md)
+  'plugins/equipe/docs/panneau-clair.png': eqWindow('light', eq, 'Équipe'),
+  'plugins/equipe/docs/panneau-sombre.png': eqWindow('dark', eq, 'Équipe'),
+  'plugins/equipe/docs/carte-clair.png': eqCard('light', eq),
+  'plugins/equipe/docs/carte-sombre.png': eqCard('dark', eq),
+  'plugins/equipe/docs/couleurs-clair.png': eqColors('light', eq, 'Équipe'),
+  'plugins/equipe/docs/couleurs-sombre.png': eqColors('dark', eq, 'Équipe'),
   // tracker-bars, en anglais (README.md)
   'plugins/tracker-bars/docs/en/band-light.png': page('light', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
   'plugins/tracker-bars/docs/en/band-dark.png': page('dark', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
@@ -92,28 +146,31 @@ const pages = {
 }
 
 // Marketplace banner (1280 × 640: also GitHub's social preview size).
-const card = (title, sub, inner) => `<div class="win" style="padding:16px 18px"><div style="font-weight:700;font-size:17px">${title}</div><div style="color:var(--dim);font-size:13px;margin:2px 0 12px">${sub}</div>${inner}</div>`
+const card = (title, sub, inner) => `<div class="win" style="padding:11px 18px"><div style="font-weight:700;font-size:17px">${title}</div><div style="color:var(--dim);font-size:13px;margin:2px 0 9px">${sub}</div>${inner}</div>`
 pages['docs/banniere.png'] = page('dark', `
 <div style="width:1224px;height:584px;border-radius:18px;background:radial-gradient(1200px 500px at 0% 0%, #2E2B27 0%, #1F1E1D 60%);border:1px solid var(--line);padding:46px 52px;display:flex;gap:44px;color:var(--fg)">
   <div style="flex:0 0 430px;display:flex;flex-direction:column">
     <div style="display:flex;gap:8px;margin-bottom:22px">${['#6A9BCC', '#D97757', '#8B6FB0'].map(c => `<span style="width:34px;height:8px;border-radius:4px;background:${c}"></span>`).join('')}</div>
     <div style="font-size:46px;font-weight:700;line-height:1.08">Plugins<br>Claude Code</div>
-    <div style="color:var(--dim);font-size:18px;margin-top:14px;line-height:1.45">Barres d'usage au-dessus du prompt et réglages de collaboration, en deux commandes.</div>
+    <div style="color:var(--dim);font-size:18px;margin-top:14px;line-height:1.45">Barres d'usage, réglages de collaboration et équipe d'agents suivie en direct.</div>
     <div style="flex:1"></div>
     <pre style="background:#141413;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:11px;line-height:1.9;color:#F5F4EE"><span style="color:#A6A39A">claude plugin marketplace add</span> Audr1c/claude-plugins-marketplace
 <span style="color:#A6A39A">claude plugin install</span> <span style="color:#D97757">tracker-bars</span>@audr1c
-<span style="color:#A6A39A">claude plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c</pre>
+<span style="color:#A6A39A">claude plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c
+<span style="color:#A6A39A">claude plugin install</span> <span style="color:#9CC27E">equipe</span>@audr1c</pre>
   </div>
-  <div style="flex:1;display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0">
+  <div style="flex:1;display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0;gap:12px">
     ${card('tracker-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:13.5px">${tb.rythme}</div>`)}
     ${card('reglages', 'Implication, explication, challenge : de low à ultra', `<div style="display:flex;align-items:center;gap:26px"><div style="font-size:24px;padding:4px 12px;border:1px solid var(--line);border-radius:12px;background:#141413">${rg.footer}</div><div style="font-size:13.5px;line-height:1.8;white-space:nowrap">${[['#6A9BCC', 'Implication', 'medium', "tu valides l'orientation"], ['#8B6FB0', 'Explication', 'high', '+ le pourquoi, le piège'], ['#D97757', 'Challenge', 'xhigh', 'je cherche les failles']].map(([c, n, l, m]) => `<div><b style="color:${c}">${n}</b> <span style="color:var(--dim)">· ${l} · ${m}</span></div>`).join('')}</div></div>`)}
+    ${card('equipe', 'Des agents spécialisés au travail en parallèle, suivis en direct', `<div class="eq" style="font-size:12px;line-height:1.3">${eq.frise}</div>`)}
   </div>
 </div>`, 1280)
 
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox', '--font-render-hinting=none', '--disable-crash-reporter', '--disable-breakpad'] })
 const tab = await browser.newPage()
 await tab.setViewport({ width: 1400, height: 900, deviceScaleFactor: 2 })
-for (const [out, html] of Object.entries(pages).filter(([out]) => out.includes(process.argv[3] ?? ''))) {
+const only = process.argv.slice(3)
+for (const [out, html] of Object.entries(pages).filter(([out]) => !only.length || only.some(text => out.includes(text)))) {
   writeFileSync('page.html', html)
   await tab.goto(`file://${process.cwd()}/page.html`)
   await tab.evaluate(() => document.fonts.ready)

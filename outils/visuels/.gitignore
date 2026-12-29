@@ -3,6 +3,7 @@ package-lock.json
 *.tsx
 tracker-bars.mjs
 reglages.mjs
+equipe*.mjs
 latest.json
 base.json
 sc-*.json

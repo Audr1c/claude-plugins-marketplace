@@ -1,7 +1,7 @@
 {
   "name": "equipe",
-  "version": "0.2.1",
-  "description": "Mode équipe pour tout type de travail : Opus planifie, des agents spécialisés exécutent. Avec un panneau qui montre les agents en direct.",
+  "version": "0.6.0",
+  "description": "Team mode for any kind of work: Opus plans, specialized agents do the work, and you can add your own. With a live panel of the agents. English or French.",
   "author": {
     "name": "Audr1c",
     "url": "https://github.com/Audr1c"
