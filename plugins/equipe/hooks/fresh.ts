@@ -1,5 +1,5 @@
-// Un contrôle cliqué garde le focus, et l'application maintient à l'écran ce qui a le focus : le panneau
-// tremblait au défilement. L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre contrôle.
+// Un contrôle cliqué garde le focus, ce qui peut contribuer aux sauts du panneau sans les expliquer tous
+// (voir `steady.ts`). L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre contrôle.
 // Elle n'a rien non plus pour distinguer le clavier de la souris : seul le terminal, qui se pilote au clavier, est épargné.
 import type { UiPressArgument, UiSelectArgument } from 'claude-code'
 
