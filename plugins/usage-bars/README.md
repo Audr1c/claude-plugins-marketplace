@@ -1,14 +1,16 @@
-# tracker-bars
+# Claude Usage Plugin
+
+Formerly tracker-bars. If you had it installed: `claude plugin uninstall tracker-bars@audr1c`, then install the new one; set your version and language again with `/bars`.
 
 [Français](README.fr.md)
 
-A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for the 5-hour window, the week and the conversation's context, in the colors of [claude-usage-tracker](https://github.com/Audr1c/QuotaClaude). In English by default, or in French.
+A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for the 5-hour window, the week and the conversation's context, in the colors of [Claude Usage](https://github.com/Audr1c/claude-usage). In English by default, or in French.
 
-> **Companion to [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude)**: the tracker records your quota and shows it as gauges in the browser; this mod shows the essentials right inside Claude Code. Each works without the other.
+> **Companion to [Claude Usage](https://github.com/Audr1c/claude-usage)**: the tracker records your quota and shows it as gauges in the browser; this mod shows the essentials right inside Claude Code. Each works without the other.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/en/band-dark.png">
-  <img src="docs/en/band-light.png" alt="The tracker-bars band above the prompt: 5-hour window over pace, week with some slack, context">
+  <img src="docs/en/band-light.png" alt="The Claude Usage Plugin band above the prompt: 5-hour window over pace, week with some slack, context">
 </picture>
 
 <sub>Images rendered from the mod's own code, with made-up data (see [outils/visuels](../../outils/visuels)).</sub>
@@ -22,7 +24,7 @@ A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for
 
 ## What it does
 
-- **Band above the prompt**: one braille bar per window. The filled part is the share **used**. A light marker shows the **pace**, meaning the share of the window that has already gone by: if the bar is past it, you are using your quota faster than time is passing.
+- **Band above the prompt**: one braille bar per window. The filled part is the share **used**. A light marker shows the **pace**, meaning the share of the window that has already gone by: if the bar is past it, you are using your quota faster than time is passing. The context line also shows the tokens used against the auto-compact threshold and the model's maximum (`230k/400k (max 1M)`), with a mark at that threshold, and after a `/compact` it shows the size before and after.
 - **Three versions**:
   - `mini`: short bars, the pace marker and the percentage;
   - `pace` (default): longer bars, the reset time and the time left (`17:30 (1h25m)`), then the slack against the pace (`+21%⁵ slack`, negative and red when you are over it), all lined up in columns;
@@ -33,10 +35,10 @@ A mod for the Claude desktop app (Code tab): **usage bars above the prompt** for
 - **Alerts**: a toast when the 5-hour window or the week passes 75%, then 90%.
 - **Usage panel**: the tracker's ring, with dots up to where the current pace leads at the reset (past a red line when the window fills up first), then the same columns as the band. With the tracker, it adds small charts: 5-hour windows left this week, weekly breakdown by product, 5-hour window by hour, API cost of the last 7 days by model family, and what a full 5-hour window costs. A button opens the tracker in the browser, where all the details are.
 - **Two languages**: English by default, French with `/bars lang fr` or the button in the panel. Dates, numbers and amounts follow the language.
-- **Updates**: once a day at most, the mod reads its published version number on GitHub. When a newer one is out, for the mod or for the running tracker, one toast says so. The bottom of the panel shows the installed version, when it was last checked, and a **Check for updates** button, which works even with the daily check off. For the mod, an **Update to X** button installs the new version (`claude plugin marketplace update audr1c`, then `claude plugin update tracker-bars@audr1c` in the scope you installed it in); type `/reload-plugins` afterwards. If it fails, the panel says why and gives the command to copy. The button only appears when the running copy comes from the marketplace, not from a local folder. For the tracker, the panel gives its command. Nothing installs itself: only your click (or `/bars update install`) does, and it never confirms a command on your behalf. No usage data is sent. `/bars updates off` turns the daily check off.
+- **Updates**: once a day at most, the mod reads its published version number on GitHub. When a newer one is out, for the mod or for the running tracker, one toast says so. The bottom of the panel shows the installed version, when it was last checked, and a **Check for updates** button, which works even with the daily check off. For the mod, an **Update to X** button installs the new version (`claude plugin marketplace update audr1c`, then `claude plugin update usage-bars@audr1c` in the scope you installed it in); type `/reload-plugins` afterwards. If it fails, the panel says why and gives the command to copy. The button only appears when the running copy comes from the marketplace, not from a local folder. For the tracker, the panel gives its command. Nothing installs itself: only your click (or `/bars update install`) does, and it never confirms a command on your behalf. No usage data is sent. `/bars updates off` turns the daily check off.
 - **Memory**: the version and language you pick carry over from one session to the next.
 
-<p align="center"><img src="docs/en/panel.png" width="560" alt="The Claude usage panel: ring with its projection, quotas in columns, windows left, breakdown, usage by hour, API cost per day, cost of a full window"></p>
+<p align="center"><img src="docs/en/panel.png" width="560" alt="The Claude Usage Plugin panel: ring with its projection, quotas in columns, windows left, breakdown, usage by hour, API cost per day, cost of a full window"></p>
 
 ## Installation
 
@@ -46,7 +48,7 @@ The plugin is part of the [claude-plugins-marketplace](https://github.com/Audr1c
 
 ```bash
 claude plugin marketplace add Audr1c/claude-plugins-marketplace
-claude plugin install tracker-bars@audr1c
+claude plugin install usage-bars@audr1c
 ```
 
 Then type `/reload-plugins` in Claude Code, or restart the app. If `claude` is not found, [install Claude Code first](https://code.claude.com/docs/en/quickstart). In the desktop app, `/plugin …` only opens the plugins page: use the terminal.
@@ -60,26 +62,26 @@ git clone https://github.com/Audr1c/claude-plugins-marketplace.git
 To update, in a terminal, then `/reload-plugins` in Claude Code:
 
 ```bash
-claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c
+claude plugin marketplace update audr1c; claude plugin update usage-bars@audr1c
 ```
 
 (`/plugin marketplace update audr1c` alone only refreshes the catalog.) To update the tracker itself: `python app/run.py update` in its folder.
 
-## With claude-usage-tracker (optional)
+## With Claude Usage (optional)
 
 The bars work without the tracker: they use the figures Claude Code receives with each exchange.
 
-The tracker ([QuotaClaude](https://github.com/Audr1c/QuotaClaude)) adds history, the remaining budget in 5-hour windows, the cost at API prices and a warning before its token expires. This command downloads it **wherever you like** and opens its quick setup (Git and Python 3.8+ needed); the panel has a button that copies it as long as no tracker is found:
+The tracker ([Claude Usage](https://github.com/Audr1c/claude-usage)) adds history, the remaining budget in 5-hour windows, the cost at API prices and a warning before its token expires. This command downloads it **wherever you like** and opens its quick setup (Git and Python 3.8+ needed); the panel has a button that copies it as long as no tracker is found:
 
 ```bash
-git clone https://github.com/Audr1c/QuotaClaude.git claude-usage-tracker; python claude-usage-tracker/app/run.py
+git clone https://github.com/Audr1c/claude-usage.git claude-usage; python claude-usage/app/run.py
 ```
 
 The mod looks for its latest reading in this order:
 
-1. **The folder you give it**, with `/bars tracker <absolute path>` (for example `/bars tracker /home/me/dev/claude-usage-tracker` or `/bars tracker C:\Users\me\claude-usage-tracker`). This choice carries over from one session to the next.
+1. **The folder you give it**, with `/bars tracker <absolute path>` (for example `/bars tracker /home/me/dev/claude-usage` or `/bars tracker C:\Users\me\claude-usage`). This choice carries over from one session to the next.
 2. **The tracker's local server** (`http://127.0.0.1:8765`). It runs when the widget is open, after `python app/run.py start`, or from login if you turned that on in the tracker's quick setup. In that case there is nothing to configure.
-3. A `claude-usage-tracker` folder next to the mod's own (development copy).
+3. A `claude-usage` folder next to the mod's own (development copy).
 
 `/bars tracker` with no argument says where the reading comes from, and `/bars tracker auto` goes back to automatic search. The bottom of the panel shows how old the last reading is.
 
@@ -92,7 +94,7 @@ The mod looks for its latest reading in this order:
 | `/bars off` | hides the bars (`/bars` brings them back) |
 | `/bars panel` | opens the usage panel |
 | `/bars lang en` · `lang fr` | picks the language |
-| `/bars tracker <path>` | sets the claude-usage-tracker folder |
+| `/bars tracker <path>` | sets the claude-usage folder |
 | `/bars tracker` · `tracker auto` | says where the reading comes from · goes back to automatic search |
 | `/bars update` · `update on` · `update off` (or `updates`) | looks for a new version now · turns the daily check on · off |
 | `/bars update install` | installs the new version of the mod, then `/reload-plugins` |

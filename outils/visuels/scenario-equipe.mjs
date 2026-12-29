@@ -1,7 +1,8 @@
 // A fictitious team session for the equipe images: the events that harness.mjs replays through the mod's real handlers.
 // Nothing here is real data; the panel then shows whatever the mod's code makes of these events.
 
-const WINDOW = 200_000
+// Model windows, as the application's agent list gives them; each agent sheet then sets its own compaction limit.
+const WINDOWS = { opus: 1_000_000, sonnet: 1_000_000, haiku: 200_000 }
 const MODELS = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' }
 const PLAN = 'mcp__ccd_turn__update_plan'
 
@@ -67,7 +68,7 @@ export const equipeScenario = (now, lang) => {
   const bash = (s, id, description, isError = false) => tool(s, id, 'Bash', { description, command: 'npm test' }, { result: { result: {}, isError } })
 
   const spawn = (s, id, type, family, description, parent = null) => {
-    agents.push({ id, parentId: parent ?? 'lead', model: MODELS[family], contextWindowSize: WINDOW, taskStatus: 'running' })
+    agents.push({ id, type, parentId: parent ?? 'lead', model: MODELS[family], contextWindowSize: WINDOWS[family], taskStatus: 'running' })
     tool(s, parent, 'Agent', { subagent_type: type, description })
     add(s, 'agent.spawn', { subagentType: type, description, prompt: description, ...(parent === null ? {} : { parentAgentId: parent }) }, { result: { agentId: id, model: MODELS[family] } })
     add(s + 0.5, 'turn.start', { agentId: id, text: description, turnId: `turn-${id}` })
@@ -158,8 +159,8 @@ export const equipeScenario = (now, lang) => {
   work(227, 2_900, 880, s => edit(s, 'co', 'src/export/csv.ts', 7, 2))
   work(233, 800, 240, s => read(s, 'co', 'tests/csv.test.ts'))
   work(238, 1_900, 760, s => edit(s, 'co', 'tests/csv.test.ts', 11))
-  // The last response fills the context to 38 % of the window; its call is still running in the picture.
-  const rest = 76_000 - cached - 2_600 - 640
+  // The last response fills the context to 83k of the coder's 200k; its call is still running in the picture.
+  const rest = 83_000 - cached - 2_600 - 640
   step(244, 'co', 'medium', 2_600, 640, cached + rest, code)
   tool(246, 'co', 'Edit', { file_path: '/demo/src/export/csv.ts' }, { isPending: true })
 

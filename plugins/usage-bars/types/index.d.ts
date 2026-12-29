@@ -4,7 +4,18 @@ export type Levels = {
   fiveHour: Window | null
   sevenDay: Window | null
   contextPercent: number | null
+  /** Tokens dans le contexte (suit la même règle que `contextPercent`) et fenêtre du modèle. */
+  contextTokens?: number
+  contextWindow?: number
+  /**
+   * Posé par un /compact, jusqu'au prochain vrai relevé : `staleTokens` est le chiffre d'avant, à ignorer ;
+   * `before` et `after` la taille compactée, si les deux sont connues et que ça a réduit.
+   */
+  compacted?: { staleTokens?: number; before?: number; after?: number }
 }
+
+/** La fenêtre de compaction automatique, en tokens : `window` pour le texte, `at` pour le repère (le déclenchement exact). */
+export type Compaction = { window: number; at: number }
 
 /** Les versions de la bande : `off` la masque (la commande /bars la ramène). */
 export type Variant = 'mini' | 'rythme' | 'detail' | 'off'
@@ -21,7 +32,7 @@ export type Api = { total: number; days: { day: string; usd: Record<string, numb
 /** Une promotion en cours : `mult` fois plus d'usage par point de quota, entre deux dates ISO. */
 export type Promo = { mult: number; start: string; end: string }
 
-/** Ce que le mod garde du `latest.json` de claude-usage-tracker. */
+/** Ce que le mod garde du `latest.json` de claude-usage. */
 export type Tracker = {
   fetchedAt: string | null
   ratio: number | null
@@ -52,8 +63,9 @@ export type Install = { state: 'installing' | 'done' | 'failed'; version: string
 
 declare module 'claude-code' {
   interface PluginState {
-    'tracker-bars': {
+    'usage-bars': {
       levels: Levels | null
+      compaction: Compaction | null
       variant: Variant
       lang: Lang
       tracker: Tracker | null

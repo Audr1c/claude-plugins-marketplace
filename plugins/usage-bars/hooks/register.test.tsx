@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { isMarketplaceCopy } from './register'
 
 const BAND = {
-  plugin: 'tracker-bars',
+  plugin: 'usage-bars',
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
@@ -17,11 +17,11 @@ const BAND = {
 } as const
 
 const PANE = {
-  plugin: 'tracker-bars',
+  plugin: 'usage-bars',
   component: 'Pane',
-  requestId: 'tracker-bars',
+  requestId: 'usage-bars',
   props: {
-    title: 'Claude usage',
+    title: 'Claude Usage Plugin',
     isFocused: false,
     bodyColumns: 50,
     placement: 'dock',
@@ -129,7 +129,7 @@ test('the prompt footer shows the ultra-mini, and the pane keeps its numbers whe
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
 
   const foot = await $.ui.mount({
-    plugin: 'tracker-bars',
+    plugin: 'usage-bars',
     component: 'SessionMode',
     requestId: 'mode',
     surface: 'desktop',
@@ -341,7 +341,7 @@ test('a new version of the mod or of the tracker is announced once, with the com
   on('process.run', () => ({ value: { exitCode: 0, stdout: '[]', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
 
   // 0.10 est plus récent que 0.9 : on compare des nombres.
-  expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/tracker-bars 0\.10\.0 .*0\.9\.0[^]*1\.4\.0/)
+  expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/Claude Usage Plugin 0\.10\.0 .*0\.9\.0[^]*1\.4\.0/)
   expect(seen.toasts.length).toBe(2)
   await $.command.run({ ...RUN, args: 'updates' })
   expect(seen.toasts.length).toBe(2)
@@ -379,8 +379,8 @@ test('without the tracker, the pane offers its install command and its guide', a
   const seen = updatesEngine(on, '{}')
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'copy-install' })
-  expect(seen.copied.join()).toMatch(/^git clone https:\/\/github\.com\/Audr1c\/QuotaClaude\.git/)
-  expect((await ui.find({ type: 'Link' }))?.props.href).toMatch(/^https:\/\/github\.com\/Audr1c\/QuotaClaude/)
+  expect(seen.copied.join()).toMatch(/^git clone https:\/\/github\.com\/Audr1c\/claude-usage\.git; python claude-usage\/app\/run\.py$/)
+  expect((await ui.find({ type: 'Link' }))?.props.href).toMatch(/^https:\/\/github\.com\/Audr1c\/claude-usage#/)
   await ui.unmount()
 })
 
@@ -436,9 +436,9 @@ const installEngine = (on: On, published = '0.10.0') => {
 
     if (e.argv[2] === 'list') {
       // Dossier local : aucune installation de la marketplace, quel que soit le dossier d'où tournent les tests.
-      const installed = cli.mode === 'folder' ? [] : cli.scopes.map(s => ({ id: 'tracker-bars@audr1c', installPath: cli.root, ...s }))
+      const installed = cli.mode === 'folder' ? [] : cli.scopes.map(s => ({ id: 'usage-bars@audr1c', installPath: cli.root, ...s }))
 
-      return result(0, JSON.stringify([...installed, { id: 'tracker-bars@inline', scope: 'session', installPath: cli.root }]))
+      return result(0, JSON.stringify([...installed, { id: 'usage-bars@inline', scope: 'session', installPath: cli.root }]))
     }
 
     await cli.hold
@@ -464,13 +464,13 @@ const installEngine = (on: On, published = '0.10.0') => {
   return { clock, cli, seen, writes }
 }
 
-const UPDATE_RUN = ['marketplace update audr1c --json', 'update tracker-bars@audr1c --scope user --json']
+const UPDATE_RUN = ['marketplace update audr1c --json', 'update usage-bars@audr1c --scope user --json']
 
 test('the panel shows the installed version, checks on click, and installs only on a second click', async ($, on) => {
   const { clock, cli, seen, writes } = installEngine(on)
   seen.kept.set('updateCheck', false)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /tracker-bars 0\.9\.0 · not checked yet/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Claude Usage Plugin 0\.9\.0 · not checked yet/ })).toBeTruthy()
   expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
 
   await ui.press({ key: 'check-0' })
@@ -501,7 +501,7 @@ test('a second click while installing does nothing, from the panel or the comman
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'install-mod' })
   await clock.advance(0)
-  expect(await ui.find({ type: 'Text', text: /Installing tracker-bars 0\.10\.0/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Installing Claude Usage Plugin 0\.10\.0/ })).toBeTruthy()
   expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
   expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/already/)
   release()
@@ -524,7 +524,7 @@ test('a failed install gives a short reason and the command to copy', async ($, 
   }
 
   await ui.press({ key: 'copy-mod' })
-  expect(seen.copied).toEqual(['claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c'])
+  expect(seen.copied).toEqual(['claude plugin marketplace update audr1c; claude plugin update usage-bars@audr1c'])
 
   // Sortie 0 mais version inchangée : ce n'est pas une réussite.
   cli.mode = 'market'
@@ -540,15 +540,15 @@ test('each install that applies to this project is updated in its own scope', as
   cli.scopes = [{ scope: 'local', projectPath: '/work/app' }, { scope: 'project', projectPath: '/work/other' }]
   expect((await $.command.run({ ...RUN, args: 'maj installer' })).text).toMatch(/Installing/)
   await clock.advance(0)
-  expect(writes()).toEqual(['marketplace update audr1c --json', 'update tracker-bars@audr1c --scope local --json'])
+  expect(writes()).toEqual(['marketplace update audr1c --json', 'update usage-bars@audr1c --scope local --json'])
   expect(cli.ran[cli.ran.length - 1]?.cwd).toBe('/work/app')
   expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/installed/)
 })
 
 test('only an installation or a cached copy comes from the marketplace', () => {
   const folder = '/home/x/dev/usage-bars'
-  const cache = '/home/x/.claude/plugins/cache/audr1c/tracker-bars/0.9.0'
-  const other = '/elsewhere/cache/audr1c/tracker-bars/0.8.0'
+  const cache = '/home/x/.claude/plugins/cache/audr1c/usage-bars/0.9.0'
+  const other = '/elsewhere/cache/audr1c/usage-bars/0.8.0'
 
   expect([isMarketplaceCopy(folder, []), isMarketplaceCopy(folder, [other]), isMarketplaceCopy(folder, null)]).toEqual([false, false, false])
   expect([isMarketplaceCopy(cache, []), isMarketplaceCopy(cache, [other]), isMarketplaceCopy(cache, null)]).toEqual([false, true, true])
@@ -592,4 +592,249 @@ test('the French panel says when the mod is up to date, and how long ago it chec
   await ui.press({ key: 'lang-fr' })
   expect(await ui.find({ type: 'Text', text: /vérifié il y a 7 min/ })).toBeTruthy()
   await ui.unmount()
+})
+
+// Une compaction laisse au moins un message.
+const SUMMARY = [{ role: 'user' as const, text: 'summary', toolUses: [] }]
+
+/** Démarre à 25 % de contexte, compacte, puis rend les textes des images du panneau. */
+const compacted = async (
+  $: Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[0],
+  on: On,
+  answer: { skip?: string; tokensBefore?: number; tokensAfter?: number },
+  trigger: 'manual' | 'precompute' = 'manual',
+  agentId?: string,
+) => {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(JSON.stringify(e))
+
+    return { value: undefined }
+  })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('session.usage', () => ({ value: USAGE }))
+  on('clock.now', () => ({ value: 0 }))
+  on('clock.every', () => ({ value: undefined }))
+  on('clock.after', () => ({ value: undefined }))
+  on('store.get', () => ({ value: undefined }))
+  on('fs.read', () => ({ value: LATEST }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.compact', () =>
+    answer.skip === undefined
+      ? { messages: SUMMARY, tokensBefore: answer.tokensBefore, tokensAfter: answer.tokensAfter }
+      : { skip: answer.skip },
+  )
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const result = await $.session.compact({ trigger, agentId, messages: SUMMARY })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const alts = (await ui.findAll({ type: 'Svg' })).map(x => String(x.props.alt))
+  await ui.unmount()
+
+  return { result, alts, toasts: toasts.join() }
+}
+
+/** Le texte de la ligne de contexte de la bande, et les images du panneau. */
+const contextShown = async ($: Parameters<typeof compacted>[0]) => {
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const line = (await band.find({ type: 'Text', text: /Context|Ctx/ }))?.text ?? ''
+  await band.unmount()
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const alts = (await pane.findAll({ type: 'Svg' })).map(x => String(x.props.alt))
+  await pane.unmount()
+
+  return { line, alts }
+}
+
+/** Un relevé où seul le quota bouge (`tokens` d'avant), ou un nouveau. */
+const measure = ($: Parameters<typeof compacted>[0], tokens: number, percent: number, week: number) =>
+  $.session.measure({
+    context: { window: 200000, tokens, percent },
+    rateLimits: [USAGE.rateLimits[0]!, { kind: 'seven_day', percentUsed: week }],
+    changed: [],
+  })
+
+test('a quota measure after a compaction keeps the low figure, until a real one replaces it', async ($, on) => {
+  await compacted($, on, { tokensBefore: 714000, tokensAfter: 33000 })
+  expect((await contextShown($)).line).toMatch(/17% +714k → 33k\/200k/)
+
+  await measure($, 50000, 25, 31)
+  const stale = await contextShown($)
+  expect(stale.line).toMatch(/17% +714k → 33k\/200k/)
+  expect(stale.alts[0]).toMatch(/Week 31%/)
+
+  await measure($, 40000, 20, 31)
+  const fresh = await contextShown($)
+  expect(fresh.line).toMatch(/20%/)
+  expect(fresh.line).not.toMatch(/→/)
+})
+
+test('a compaction is announced with both sizes, in the language chosen', async ($, on) => {
+  const { toasts } = await compacted($, on, { tokensBefore: 714000, tokensAfter: 33000 })
+  expect(toasts).toContain('Compacted: 714k → 33k tokens (−95%)')
+})
+
+test('the French compaction toast', async ($, on) => {
+  on('store.set', () => ({ value: undefined }))
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(JSON.stringify(e))
+
+    return { value: undefined }
+  })
+  on('session.usage', () => ({ value: USAGE }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  on('session.compact', () => ({ messages: SUMMARY, tokensBefore: 714000, tokensAfter: 33000 }))
+  await $.command.run({ ...RUN, args: 'lang fr' })
+  await $.session.compact({ trigger: 'manual', messages: SUMMARY })
+  expect(toasts.join()).toContain('Compacté : 714k → 33k tokens (−95 %)')
+})
+
+test('the compaction note is not in the mini band', async ($, on) => {
+  await compacted($, on, { tokensBefore: 714000, tokensAfter: 33000 })
+  await $.command.run({ ...RUN, args: 'mini' })
+  const { line } = await contextShown($)
+  expect(line).toMatch(/17%/)
+  expect(line).not.toMatch(/→/)
+})
+
+test('no toast nor note when a size is missing', async ($, on) => {
+  const { toasts } = await compacted($, on, { tokensBefore: 714000 })
+  expect(toasts).not.toContain('Compacted')
+  expect((await contextShown($)).line).not.toMatch(/→/)
+})
+
+test("a subagent's compaction changes nothing", async ($, on) => {
+  const { toasts } = await compacted($, on, { tokensBefore: 714000, tokensAfter: 33000 }, 'manual', 'a1')
+  expect(toasts).not.toContain('Compacted')
+  expect((await contextShown($)).line).toMatch(/25%/)
+})
+
+test('after a compaction the context bar shows the new size, and the quota windows stay', async ($, on) => {
+  const { result, alts } = await compacted($, on, { tokensAfter: 10000 })
+  expect(result).toEqual({ messages: SUMMARY, tokensAfter: 10000 })
+  expect(alts).toContain('Context : 5%')
+  expect(alts[0]).toMatch(/Week 29%, 5h 28%/)
+})
+
+test('a skipped compaction leaves the context bar as it was', async ($, on) => {
+  const { alts } = await compacted($, on, { skip: 'blocked' })
+  expect(alts).toContain('Context : 25%')
+})
+
+test('a precompute installs nothing, so the context bar does not move', async ($, on) => {
+  const { alts } = await compacted($, on, { tokensAfter: 10000 }, 'precompute')
+  expect(alts).toContain('Context : 25%')
+})
+
+test('a compaction without a size hides the context bar rather than keep the old figure', async ($, on) => {
+  const { alts } = await compacted($, on, {})
+  expect(alts.some(a => a.startsWith('Context'))).toBe(false)
+  expect(alts[0]).toMatch(/Week 29%, 5h 28%/)
+})
+
+/** Démarre avec une fenêtre de 1M et le détail de contexte donné, puis laisse passer la lecture différée. */
+const sized = async (
+  $: Parameters<typeof compacted>[0],
+  on: On,
+  breakdown: { rawMaxTokens: number; autoCompactThreshold?: number; isAutoCompactEnabled: boolean } | 'fails',
+  at?: { now: number; resetsAt: string[] },
+) => {
+  const clock = mock.clock(on, { now: at?.now ?? 0 })
+  const context = { window: 1000000, tokens: 230000, percent: 23 }
+  const rateLimits = [
+    { ...USAGE.rateLimits[0]!, ...(at ? { resetsAt: at.resetsAt[0] } : {}) },
+    { kind: 'seven_day', percentUsed: 29, resetsAt: at?.resetsAt[1] ?? new Date(4 * 86_400_000).toISOString() },
+  ]
+  const asked: string[] = []
+  on('session.usage', (_, e) => {
+    if (e.breakdown === undefined) {
+      return { value: { ...USAGE, context, rateLimits } }
+    }
+
+    asked.push(e.breakdown)
+
+    if (breakdown === 'fails') {
+      throw new Error('no breakdown')
+    }
+
+    return { value: { ...USAGE, rateLimits, context: { ...context, breakdown: breakdown as never } } }
+  })
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', () => ({ value: undefined }))
+  on('fs.read', () => ({ value: LATEST }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.compact', () => ({ messages: SUMMARY, tokensBefore: 714000, tokensAfter: 33000 }))
+  on('ui.toast', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clock.advance(0)
+
+  return { clock, asked }
+}
+
+const AUTO = { rawMaxTokens: 400000, autoCompactThreshold: 367000, isAutoCompactEnabled: true }
+
+test('the context line gives the tokens against the compaction window, with its mark and no slack', async ($, on) => {
+  const { asked } = await sized($, on, AUTO)
+  const { line } = await contextShown($)
+  expect(line).toMatch(/23% +230k\/400k \(max 1M\) +left 5\.4 f%⁵/)
+  expect(line).toMatch(/[⡇⢸]/)
+  expect(line).not.toMatch(/slack/)
+  expect(asked).toEqual(['summary'])
+
+  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await pane.find({ type: 'Text', text: /tokens/ }))?.text).toMatch(/230k \/ 400k tokens · max 1M/)
+  expect((await pane.find({ type: 'Text', text: /■ Context/ }))?.text).toMatch(/[▌▐]/)
+  await pane.unmount()
+})
+
+for (const [name, breakdown] of [
+  ['no smaller window', { rawMaxTokens: 1000000, autoCompactThreshold: 967000, isAutoCompactEnabled: true }],
+  ['auto-compaction off', { rawMaxTokens: 400000, isAutoCompactEnabled: false }],
+  ['a failed breakdown', 'fails'],
+] as const) {
+  test(`${name}: tokens against the model window, without a mark`, async ($, on) => {
+    await sized($, on, breakdown)
+    const { line } = await contextShown($)
+    expect(line).toMatch(/23% +230k\/1M +left/)
+    expect(line).not.toMatch(/max|[⡇⢸]|slack/)
+  })
+}
+
+test('after a compaction the sizes are given against the compaction window', async ($, on) => {
+  const { clock } = await sized($, on, AUTO)
+  await $.session.compact({ trigger: 'manual', messages: SUMMARY })
+  await clock.advance(0)
+  const { line } = await contextShown($)
+  expect(line).toMatch(/3% +714k → 33k\/400k +left/)
+  expect(line).not.toMatch(/max|slack/)
+})
+
+test('slack and left start at the same column, even when the context size is the widest', async ($, on) => {
+  // Heure locale : « 17:30 (2h58m) » et « Sat 19:00 (4d4h) », plus étroits que « 230k/400k (max 1M) ».
+  const now = new Date(2026, 11, 29, 14, 32).getTime()
+  const resetsAt = [new Date(2026, 11, 29, 17, 30), new Date(2027, 0, 2, 19, 0)].map(d => d.toISOString())
+  await sized($, on, AUTO, { now, resetsAt })
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const line = async (label: RegExp) => (await band.find({ type: 'Text', text: label }))?.text ?? ''
+  const [five, week, context] = [await line(/^5h/), await line(/^Week/), await line(/^Context/)]
+  expect(five).toMatch(/\(2h58m\)/)
+  expect(week).toMatch(/Sat 19:00/)
+  expect(context).toMatch(/230k\/400k \(max 1M\)  left/)
+
+  // La colonne « slack » : deux espaces puis l'écart calé sur 3 caractères, avant son unité.
+  const slack = (text: string) => text.search(/%[⁵⁷] slack/) - 5
+  expect(slack(five)).toBe(context.indexOf('  left'))
+  expect(slack(week)).toBe(context.indexOf('  left'))
+  await band.unmount()
+})
+
+test('the mini band has the compaction mark and no text', async ($, on) => {
+  await sized($, on, AUTO)
+  await $.command.run({ ...RUN, args: 'mini' })
+  const { line } = await contextShown($)
+  expect(line).toMatch(/[⡇⢸]/)
+  expect(line).not.toMatch(/230k|max|slack/)
 })

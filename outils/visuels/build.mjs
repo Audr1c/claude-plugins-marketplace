@@ -1,7 +1,7 @@
 // Builds the README images from the mods' real render output (harness.mjs) and screenshots them with Chrome.
 // Usage: TZ=Europe/Paris node build.mjs <marketplace repo dir> [texts in the image paths, to redo only those]
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
 import { equipeScenario } from './scenario-equipe.mjs'
 
@@ -10,7 +10,7 @@ const run = (bundle, sc) => JSON.parse(execFileSync('node', ['harness.mjs', bund
 const base = JSON.parse(readFileSync('base.json', 'utf8'))
 
 const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 110, scroll: { offset: 0, bodyRows: 9 }, view: {} }
-const tbPane = { title: 'Claude usage', isFocused: false, bodyColumns: 62, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
+const tbPane = { title: 'Claude Usage Plugin', isFocused: false, bodyColumns: 62, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
 const rgPane = { title: 'Réglages', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 80 }, view: {} }
 const MODE = { type: 'Text', props: { dimColor: true }, children: ['Auto'] }
 
@@ -20,10 +20,10 @@ const published = plugin => {
   return { files: { '/plugin/x/.claude-plugin/plugin.json': manifest }, routes: { 'raw.githubusercontent.com': manifest } }
 }
 const tbScenario = lang => writeFileSync(`sc-tb-${lang}.json`, JSON.stringify({
-  ...base, server: 'latest.json', ...published('tracker-bars'), timers: true, engine: null, store: { lang },
+  ...base, server: 'latest.json', ...published('usage-bars'), timers: true, engine: null, store: { lang },
   surfaces: [
-    ...['mini', 'rythme', 'detail'].map(v => ({ name: v, component: 'AbovePrompt', props: BAND, state: { 'tracker-bars.variant': v } })),
-    { name: 'pane', component: 'Pane', requestId: 'tracker-bars', props: tbPane },
+    ...['mini', 'rythme', 'detail'].map(v => ({ name: v, component: 'AbovePrompt', props: BAND, state: { 'usage-bars.variant': v } })),
+    { name: 'pane', component: 'Pane', requestId: 'usage-bars', props: tbPane },
   ],
 }))
 tbScenario('en')
@@ -35,16 +35,20 @@ writeFileSync('sc-rg.json', JSON.stringify({
     { name: 'pane', component: 'Pane', requestId: 'reglages', props: rgPane },
   ],
 }))
-const tb = run('./tracker-bars.mjs', 'sc-tb-fr.json')
-const tbEn = run('./tracker-bars.mjs', 'sc-tb-en.json')
+const tb = run('./usage-bars.mjs', 'sc-tb-fr.json')
+const tbEn = run('./usage-bars.mjs', 'sc-tb-en.json')
 const rg = run('./reglages.mjs', 'sc-rg.json')
+
+// The agent sheets the mod reads for each agent's compaction limit.
+const sheets = Object.fromEntries(readdirSync(`${REPO}/plugins/equipe/agents`).map(n => [`/plugin/x/agents/${n}`, `${REPO}/plugins/equipe/agents/${n}`]))
 
 // equipe: a recorded session is replayed first, then its pane, one card and its timeline are drawn, in each language.
 const eqScenario = lang => {
   const props = { title: lang === 'fr' ? 'Équipe' : 'Team', isFocused: false, bodyColumns: 56, placement: 'dock', scroll: { offset: 0, bodyRows: 120 }, view: {} }
   const surface = (name, more) => ({ name, component: 'Pane', requestId: 'equipe', surface: 'desktop', props, ...more })
+  const { files, routes } = published('equipe')
   writeFileSync(`sc-equipe-${lang}.json`, JSON.stringify({
-    ...base, ...published('equipe'), store: { lang }, ...equipeScenario(base.now, lang),
+    ...base, files: { ...files, ...sheets }, routes, store: { lang }, ...equipeScenario(base.now, lang),
     clients: Object.fromEntries(['card', 'timeline', 'journal', 'link'].map(n => [`./${n}.tsx`, `./equipe-${n}.mjs`])),
     surfaces: [
       // The writer's card folded by hand, to keep the picture short.
@@ -94,7 +98,9 @@ body { background:transparent; font-family:"IBM Plex Sans","DejaVu Sans",sans-se
 .side .body .box .box { width:auto; }
 .eq .t { white-space:pre-wrap; }
 .eq .t.trunc, .eq .t.trunc .t { white-space:pre; }
-.eq .btn { display:block; font-family:inherit; white-space:normal; border:none; background:none; padding:0; min-width:0; }
+.eq .btn { font-family:inherit; }
+.eq .btn.plain { display:block; white-space:normal; border:none; background:none; padding:0; min-width:0; }
+.eq .btn:not(.plain) { font-size:.92em; padding:.1em .7em; }
 .eq .btn.dim { color:var(--dim); }
 .eq img { flex-shrink:0; }
 .zoom { zoom:1.5; font-size:14px; line-height:1.5; padding:14px 16px; }
@@ -130,16 +136,16 @@ const pages = {
   'plugins/equipe/docs/carte-sombre.png': eqCard('dark', eq),
   'plugins/equipe/docs/couleurs-clair.png': eqColors('light', eq, 'Équipe'),
   'plugins/equipe/docs/couleurs-sombre.png': eqColors('dark', eq, 'Équipe'),
-  // tracker-bars, en anglais (README.md)
-  'plugins/tracker-bars/docs/en/band-light.png': page('light', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
-  'plugins/tracker-bars/docs/en/band-dark.png': page('dark', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
-  'plugins/tracker-bars/docs/en/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Pace (default)'], ['detail', 'Detail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tbEn[k]}</div></div>`).join('')}</div></div>`, 1060),
-  'plugins/tracker-bars/docs/en/panel.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Claude usage</div><div class="body">${tbEn.pane}</div></div>`, 540),
-  // tracker-bars, en français (README.fr.md)
-  'plugins/tracker-bars/docs/bande-clair.png': page('light', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
-  'plugins/tracker-bars/docs/bande-sombre.png': page('dark', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
-  'plugins/tracker-bars/docs/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Rythme (par défaut)'], ['detail', 'Détail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tb[k]}</div></div>`).join('')}</div></div>`, 1060),
-  'plugins/tracker-bars/docs/panneau.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Usage Claude</div><div class="body">${tb.pane}</div></div>`, 540),
+  // usage-bars, en anglais (README.md)
+  'plugins/usage-bars/docs/en/band-light.png': page('light', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
+  'plugins/usage-bars/docs/en/band-dark.png': page('dark', window_(`<div class="main">${chatEn}<div class="band">${tbEn.rythme}</div>${promptEn}</div>`), 980),
+  'plugins/usage-bars/docs/en/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Pace (default)'], ['detail', 'Detail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tbEn[k]}</div></div>`).join('')}</div></div>`, 1060),
+  'plugins/usage-bars/docs/en/panel.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Claude Usage Plugin</div><div class="body">${tbEn.pane}</div></div>`, 540),
+  // usage-bars, en français (README.fr.md)
+  'plugins/usage-bars/docs/bande-clair.png': page('light', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
+  'plugins/usage-bars/docs/bande-sombre.png': page('dark', window_(`<div class="main">${chat}<div class="band">${tb.rythme}</div>${prompt('<span>Auto</span>')}</div>`), 980),
+  'plugins/usage-bars/docs/versions.png': page('dark', `<div class="win" style="padding:20px 22px"><div class="stack">${[['mini', 'Mini'], ['rythme', 'Rythme (par défaut)'], ['detail', 'Détail']].map(([k, n]) => `<div><div class="label">${n}</div><div class="band">${tb[k]}</div></div>`).join('')}</div></div>`, 1060),
+  'plugins/usage-bars/docs/panneau.png': page('dark', `<div class="win side" style="border:1px solid var(--line)"><div class="head">Plugin Claude Usage</div><div class="body">${tb.pane}</div></div>`, 540),
   // reglages
   'plugins/reglages/docs/pied-clair.png': page('light', window_(`<div class="cols"><div class="main" style="flex:1">${chat}<div style="flex:1"></div>${prompt(`<span class="hl" style="padding:2px 6px">${rg.footer}</span>`)}</div><div class="side" style="width:430px"><div class="head">Réglages</div><div class="body">${rg.pane}</div></div></div>`), 1100),
   'plugins/reglages/docs/pied-sombre.png': page('dark', window_(`<div class="cols"><div class="main" style="flex:1">${chat}<div style="flex:1"></div>${prompt(`<span class="hl" style="padding:2px 6px">${rg.footer}</span>`)}</div><div class="side" style="width:430px"><div class="head">Réglages</div><div class="body">${rg.pane}</div></div></div>`), 1100),
@@ -155,12 +161,12 @@ pages['docs/banniere.png'] = page('dark', `
     <div style="color:var(--dim);font-size:18px;margin-top:14px;line-height:1.45">Barres d'usage, réglages de collaboration et équipe d'agents suivie en direct.</div>
     <div style="flex:1"></div>
     <pre style="background:#141413;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:11px;line-height:1.9;color:#F5F4EE"><span style="color:#A6A39A">claude plugin marketplace add</span> Audr1c/claude-plugins-marketplace
-<span style="color:#A6A39A">claude plugin install</span> <span style="color:#D97757">tracker-bars</span>@audr1c
+<span style="color:#A6A39A">claude plugin install</span> <span style="color:#D97757">usage-bars</span>@audr1c
 <span style="color:#A6A39A">claude plugin install</span> <span style="color:#8B6FB0">reglages</span>@audr1c
 <span style="color:#A6A39A">claude plugin install</span> <span style="color:#9CC27E">equipe</span>@audr1c</pre>
   </div>
   <div style="flex:1;display:flex;flex-direction:column;gap:18px;justify-content:center;min-width:0;gap:12px">
-    ${card('tracker-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:13.5px">${tb.rythme}</div>`)}
+    ${card('usage-bars', 'Fenêtre de 5 h, semaine et contexte, avec un repère de rythme', `<div class="band" style="font-size:13.5px">${tb.rythme}</div>`)}
     ${card('reglages', 'Implication, explication, challenge : de low à ultra', `<div style="display:flex;align-items:center;gap:26px"><div style="font-size:24px;padding:4px 12px;border:1px solid var(--line);border-radius:12px;background:#141413">${rg.footer}</div><div style="font-size:13.5px;line-height:1.8;white-space:nowrap">${[['#6A9BCC', 'Implication', 'medium', "tu valides l'orientation"], ['#8B6FB0', 'Explication', 'high', '+ le pourquoi, le piège'], ['#D97757', 'Challenge', 'xhigh', 'je cherche les failles']].map(([c, n, l, m]) => `<div><b style="color:${c}">${n}</b> <span style="color:var(--dim)">· ${l} · ${m}</span></div>`).join('')}</div></div>`)}
     ${card('equipe', 'Des agents spécialisés au travail en parallèle, suivis en direct', `<div class="eq" style="font-size:12px;line-height:1.3">${eq.frise}</div>`)}
   </div>
