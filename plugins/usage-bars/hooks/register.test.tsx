@@ -32,6 +32,10 @@ const PANE = {
 
 const RUN = { command: 'bars', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
 
+/** Les clés des boutons dessinés, par bouton (la clé sans le compte de ses clics). */
+const buttonKeys = async (ui: { findAll: (q: { type: 'Button' }) => Promise<{ key?: unknown }[]> }) =>
+  Object.fromEntries((await ui.findAll({ type: 'Button' })).map(b => [String(b.key).replace(/-\d+$/, ''), String(b.key)]))
+
 const USAGE = {
   startedAt: 0,
   context: { window: 200000, tokens: 50000, percent: 25 },
@@ -222,7 +226,7 @@ test('/bars lang fr switches every surface to French, keeps the choice, and the 
   expect((await pane.findAll({ type: 'Svg' })).map(x => String(x.props.alt))).toContain("Coût d'une fenêtre 5 h pleine : 13,3 %⁷")
 
   // Le bouton du panneau ramène l'anglais.
-  await pane.press({ key: 'lang-en' })
+  await pane.press({ key: 'lang-en-0' })
   expect(kept.get('lang')).toBe('en')
   expect(await pane.find({ type: 'Text', text: /API cost, 7 days/ })).toBeTruthy()
   await pane.unmount()
@@ -349,9 +353,10 @@ test('a new version of the mod or of the tracker is announced once, with the com
   // Aucune installation de la marketplace : copie locale, sans bouton d'installation.
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /does not come from the marketplace/ })).toBeTruthy()
-  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
-  await ui.press({ key: 'copy-site' })
+  expect((await buttonKeys(ui))['install-mod']).toBeUndefined()
+  await ui.press({ key: 'copy-site-0' })
   expect(seen.copied).toEqual(['python app/run.py update'])
+  expect((await buttonKeys(ui))['copy-site']).toBe('copy-site-1')
   await ui.unmount()
 })
 
@@ -378,7 +383,7 @@ test('GitHub is read once a day at most, never when turned off, and an odd answe
 test('without the tracker, the pane offers its install command and its guide', async ($, on) => {
   const seen = updatesEngine(on, '{}')
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'copy-install' })
+  await ui.press({ key: 'copy-install-0' })
   expect(seen.copied.join()).toMatch(/^git clone https:\/\/github\.com\/Audr1c\/claude-usage\.git; python claude-usage\/app\/run\.py$/)
   expect((await ui.find({ type: 'Link' }))?.props.href).toMatch(/^https:\/\/github\.com\/Audr1c\/claude-usage#/)
   await ui.unmount()
@@ -471,22 +476,22 @@ test('the panel shows the installed version, checks on click, and installs only 
   seen.kept.set('updateCheck', false)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /Claude Usage Plugin 0\.9\.0 · not checked yet/ })).toBeTruthy()
-  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+  expect((await buttonKeys(ui))['install-mod']).toBeUndefined()
 
   await ui.press({ key: 'check-0' })
   await clock.advance(0)
   expect(await ui.find({ type: 'Text', text: /checked just now · 0\.10\.0 available/ })).toBeTruthy()
   // La recherche prévient, elle n'installe pas.
   expect(writes()).toEqual([])
-  expect(await ui.find({ key: 'copy-mod' })).toBeUndefined()
+  expect((await buttonKeys(ui))['copy-mod']).toBeUndefined()
 
-  await ui.press({ key: 'install-mod' })
+  await ui.press({ key: 'install-mod-0' })
   await clock.advance(0)
   expect(writes()).toEqual(UPDATE_RUN)
   expect(cli.ran.every(r => r.argv[0] === 'claude' && Number(r.timeoutMs) > 0)).toBe(true)
   expect(cli.ran.some(r => r.argv.includes('-y') || r.argv.includes('--accept-command'))).toBe(false)
   expect(await ui.find({ type: 'Text', text: /0\.10\.0 installed\. Type \/reload-plugins/ })).toBeTruthy()
-  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+  expect((await buttonKeys(ui))['install-mod']).toBeUndefined()
   expect(seen.toasts.join()).toMatch(/reload-plugins/)
   await ui.unmount()
 })
@@ -499,10 +504,10 @@ test('a second click while installing does nothing, from the panel or the comman
   })
   await $.command.run({ ...RUN, args: 'update' })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'install-mod' })
+  await ui.press({ key: 'install-mod-0' })
   await clock.advance(0)
   expect(await ui.find({ type: 'Text', text: /Installing Claude Usage Plugin 0\.10\.0/ })).toBeTruthy()
-  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+  expect((await buttonKeys(ui))['install-mod']).toBeUndefined()
   expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/already/)
   release()
   await clock.advance(0)
@@ -515,27 +520,54 @@ test('a failed install gives a short reason and the command to copy', async ($, 
   await $.command.run({ ...RUN, args: 'update' })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
 
-  for (const [mode, reason] of [['fail', /Update failed: Failed to refresh marketplace$/], ['missing', /`claude` was not found/]] as const) {
+  for (const [i, mode, reason] of [[0, 'fail', /Update failed: Failed to refresh marketplace$/], [1, 'missing', /`claude` was not found/]] as const) {
     cli.mode = mode
-    await ui.press({ key: 'install-mod' })
+    await ui.press({ key: `install-mod-${i}` })
     await clock.advance(0)
     expect(await ui.find({ type: 'Text', text: reason })).toBeTruthy()
     expect(await ui.find({ type: 'Text', text: /noise|Cloning/ })).toBeUndefined()
   }
 
-  await ui.press({ key: 'copy-mod' })
+  await ui.press({ key: 'copy-mod-0' })
   expect(seen.copied).toEqual(['claude plugin marketplace update audr1c; claude plugin update usage-bars@audr1c'])
+  expect((await buttonKeys(ui))['copy-mod']).toBe('copy-mod-1')
 
   // Sortie 0 mais version inchangée : ce n'est pas une réussite.
   cli.mode = 'market'
   cli.newVersion = '0.9.0'
-  await ui.press({ key: 'install-mod' })
+  await ui.press({ key: 'install-mod-2' })
   await clock.advance(0)
   expect(await ui.find({ type: 'Text', text: /no newer version yet/ })).toBeTruthy()
   await ui.unmount()
 })
 
-test('each install that applies to this project is updated in its own scope', async ($, on) => {
+test('a clicked button of the panel gets a new key, the others keep theirs, even when nothing changes', async ($, on) => {
+  installEngine(on)
+  on('ui.panes', () => ({ value: [] }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  // `install-mod`, `copy-mod` et `copy-site` sont vérifiés par les tests des mises à jour.
+  await $.command.run({ ...RUN, args: 'update' })
+  let ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const expected = await buttonKeys(ui)
+  expect(Object.keys(expected).sort()).toEqual(
+    ['check', 'copy-install', 'install-mod', 'lang-en', 'lang-fr', 'reload', 'set-detail', 'set-mini', 'set-off', 'set-rythme', 'site'],
+  )
+
+  // La version et la langue déjà choisies, un site éteint, un relevé introuvable : rien ne change que la clé.
+  for (const id of ['site', 'reload', 'copy-install', 'check', 'set-rythme', 'set-mini', 'lang-en', 'reload']) {
+    await ui.press({ key: expected[id]! })
+    expected[id] = `${id}-${Number(expected[id]!.split('-').pop()) + 1}`
+    expect(await buttonKeys(ui)).toEqual(expected)
+    // Stable d'un dessin à l'autre.
+    await ui.unmount()
+    ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    expect(await buttonKeys(ui)).toEqual(expected)
+  }
+
+  await ui.unmount()
+})
+
+test('each install that applies to this project is updated in its own scope',async ($, on) => {
   const { clock, cli, writes } = installEngine(on)
   cli.scopes = [{ scope: 'local', projectPath: '/work/app' }, { scope: 'project', projectPath: '/work/other' }]
   expect((await $.command.run({ ...RUN, args: 'maj installer' })).text).toMatch(/Installing/)
@@ -563,8 +595,8 @@ test('a copy from a local folder keeps the check, without an install button, in 
   expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/local folder/)
   expect((await $.command.run({ ...RUN, args: 'update' })).text).toMatch(/0\.10\.0 .*local folder/)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
-  await ui.press({ key: 'lang-fr' })
+  expect((await buttonKeys(ui))['install-mod']).toBeUndefined()
+  await ui.press({ key: 'lang-fr-0' })
   expect(await ui.find({ type: 'Text', text: /dossier local/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /vérifié à l'instant · 0\.10\.0 disponible/ })).toBeTruthy()
 
@@ -589,7 +621,7 @@ test('the French panel says when the mod is up to date, and how long ago it chec
   expect((await $.command.run({ ...RUN, args: 'maj installer' })).text).toMatch(/pas de version plus récente/)
   expect(seen.asked).toBe(2)
   await clock.advance(7 * 60_000)
-  await ui.press({ key: 'lang-fr' })
+  await ui.press({ key: 'lang-fr-0' })
   expect(await ui.find({ type: 'Text', text: /vérifié il y a 7 min/ })).toBeTruthy()
   await ui.unmount()
 })

@@ -94,14 +94,12 @@ const levels = atom({ plugin: 'usage-bars', key: 'levels' } as const, null)
 // null : pas de fenêtre de compaction sous celle du modèle, compaction automatique coupée, ou pas su.
 const compaction = atom({ plugin: 'usage-bars', key: 'compaction' } as const, null)
 const variant = atom({ plugin: 'usage-bars', key: 'variant' } as const, 'rythme')
-// Compte les clics sur « Ouvrir le tracker » : le bouton change de clé à chaque fois (voir le panneau).
-const siteClicks = atom({ plugin: 'usage-bars', key: 'siteClicks' } as const, 0)
+// Compte les clics par bouton du panneau : le bouton cliqué change de clé (voir `clicked` dans le panneau).
+const presses = atom({ plugin: 'usage-bars', key: 'presses' } as const, {} as Record<string, number>)
 const tracker = atom({ plugin: 'usage-bars', key: 'tracker' } as const, null)
 const updates = atom({ plugin: 'usage-bars', key: 'updates' } as const, { mod: null, site: null })
 const check = atom({ plugin: 'usage-bars', key: 'check' } as const, null)
 const install = atom({ plugin: 'usage-bars', key: 'install' } as const, null)
-// Compte les clics sur « Vérifier les mises à jour », pour la même raison que `siteClicks`.
-const checkClicks = atom({ plugin: 'usage-bars', key: 'checkClicks' } as const, 0)
 const lang = atom({ plugin: 'usage-bars', key: 'lang' } as const, 'en')
 
 // ---------- langue ----------
@@ -1835,12 +1833,11 @@ export const register: Register = on => {
     // Avant la première recherche (ou juste après un rechargement), la version installée est lue ici.
     const seen = (await read($, check)) ?? { isLocal: false, ...(await snapshot($)) }
     const progress = await read($, install)
-    const checks = await read($, checkClicks)
+    const pressCounts = await read($, presses)
     const currentLang = await read($, lang)
     const { t, decimal, pct, money, short, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
     const compact = await read($, compaction)
     const isText = e.surface === 'terminal'
-    const clicks = await read($, siteClicks)
     const wide = Math.max(10, Math.min(30, e.props.bodyColumns - 20))
 
     // Une barre en blocs fins (8 crans par case, de gauche à droite). Elle se raccourcit pour laisser
@@ -1963,15 +1960,26 @@ export const register: Register = on => {
     // Ce qui empêche les chiffres d'être à jour passe en premier : en bas d'un long panneau, personne ne le voit.
     const rows = [...alerts()]
 
-    const copyButton = (key: string, label: string, command: string) => (
+    // Un bouton cliqué garde le focus, et l'app maintient à l'écran ce qui a le focus : le panneau tremblait ou
+    // remontait tout seul. L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre bouton, sans focus.
+    // Tout bouton du panneau passe par ici. Le compte monte avant l'action : le redessin part même si elle échoue.
+    const clicked = <P,>(id: string, action: (press: P) => unknown) => ({
+      key: `${id}-${pressCounts[id] ?? 0}`,
+      onPress: async (press: P) => {
+        await update($, presses, all => ({ ...all, [id]: (all[id] ?? 0) + 1 }))
+        $.ui.invalidate('ui.render')
+        await action(press)
+      },
+    })
+
+    const copyButton = (id: string, label: string, command: string) => (
       <Button
-        key={key}
-        label={label}
-        variant="secondary"
-        onPress={async press => {
+        {...clicked(id, async (press: { surface: typeof e.surface }) => {
           const isCopied = await $.ui.copy({ text: command, surface: press.surface }).then(r => r.isCopied, () => false)
           $.ui.toast(isCopied ? t.copied : t.copyFailed(command))
-        }}
+        })}
+        label={label}
+        variant="secondary"
       />
     )
 
@@ -2006,12 +2014,9 @@ export const register: Register = on => {
           ) : (
             <Box flexDirection="row">
               <Button
-                key="install-mod"
+                {...clicked('install-mod', () => startInstall($, latest))}
                 label={t.updateTo(latest)}
                 variant="primary"
-                onPress={async () => {
-                  await startInstall($, latest)
-                }}
               />
             </Box>
           )}
@@ -2219,49 +2224,34 @@ export const register: Register = on => {
       <Box flexDirection="column" paddingX={1}>
         {rows}
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
-          {/* Un bouton cliqué garde le focus, et l'app maintient à l'écran ce qui a le focus : le panneau ne pouvait plus
-              défiler. L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre bouton, sans focus. */}
+          <Button {...clicked('site', () => openSite($))} label={t.openSite} variant="primary" />
           <Button
-            key={`site-${clicks}`}
-            label={t.openSite}
-            variant="primary"
-            onPress={async () => {
-              await update($, siteClicks, n => n + 1)
-              $.ui.invalidate('ui.render')
-              await openSite($)
-            }}
-          />
-          <Button
-            key="reload"
-            label={t.reload}
-            variant="secondary"
-            onPress={async () => {
+            {...clicked('reload', async () => {
               await loadTracker($)
               $.ui.invalidate('ui.render')
-            }}
+            })}
+            label={t.reload}
+            variant="secondary"
           />
           {Number.isFinite(age) ? <Text dimColor>{t.readAgo(duration(age))}</Text> : null}
         </Box>
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
           <Text dimColor wrap="wrap">{versionLine}</Text>
           <Button
-            key={`check-${checks}`}
+            {...clicked('check', () => {
+              $.clock.after(0, () => checkUpdates($, true))
+            })}
             label={t.checkButton}
             variant="secondary"
-            onPress={async () => {
-              await update($, checkClicks, n => n + 1)
-              $.clock.after(0, () => checkUpdates($, true))
-            }}
           />
         </Box>
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
           <Text dimColor>{t.band}</Text>
           {VARIANTS.map(v => (
             <Button
-              key={`set-${v}`}
+              {...clicked(`set-${v}`, () => setVariant($, v))}
               label={t.names[v]}
               variant={v === which ? 'primary' : 'secondary'}
-              onPress={() => setVariant($, v)}
             />
           ))}
         </Box>
@@ -2269,10 +2259,9 @@ export const register: Register = on => {
           <Text dimColor>{t.language}</Text>
           {LANGS.map(l => (
             <Button
-              key={`lang-${l}`}
+              {...clicked(`lang-${l}`, () => setLang($, l))}
               label={LANG_NAMES[l]}
               variant={l === currentLang ? 'primary' : 'secondary'}
-              onPress={() => setLang($, l)}
             />
           ))}
         </Box>

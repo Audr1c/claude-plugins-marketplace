@@ -103,6 +103,7 @@ The French names (`rythme`, `panneau`) work in both languages.
 
 ## What's new
 
+- **0.9.1**: a clicked button no longer keeps the focus, so the panel jumps less when scrolling.
 - **0.8.0**: check for updates and install them from the panel, or with `/bars update install`. Nothing is installed without your click. `/bars update` now checks even when the daily check is off.
 - **0.7.0**: update notice for the mod and the tracker, and the tracker's install command in the panel when it is not found. The update command in this README is fixed.
 - **0.6.0**: a visual panel. The tracker's ring with its projection at the reset, quotas in columns, charts instead of sentences, and a button to open the tracker. The token details and the dollar value of one %⁷ are now only on the tracker's page. Alerts (expired token, tracker error) come first. A day without a measured ratio is a gap, no longer a dip to zero.

@@ -69,11 +69,10 @@ declare module 'claude-code' {
       variant: Variant
       lang: Lang
       tracker: Tracker | null
-      siteClicks: number
+      presses: Record<string, number>
       updates: Updates
       check: Check | null
       install: Install | null
-      checkClicks: number
     }
   }
 }
