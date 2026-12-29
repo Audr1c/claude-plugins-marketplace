@@ -1,4 +1,6 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
+
+import { isMarketplaceCopy } from './register'
 
 const BAND = {
   plugin: 'tracker-bars',
@@ -335,6 +337,8 @@ const updatesEngine = (on: Parameters<Extract<Parameters<typeof test>[1], (...ar
 
 test('a new version of the mod or of the tracker is announced once, with the command to copy', async ($, on) => {
   const seen = updatesEngine(on, JSON.stringify({ version: '0.10.0' }), { current: '1.3.0', latest: '1.4.0', available: true })
+  // `claude` répond, sans installation de la marketplace : le verdict ne dépend pas du dossier d'où tournent les tests.
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '[]', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
 
   // 0.10 est plus récent que 0.9 : on compare des nombres.
   expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/tracker-bars 0\.10\.0 .*0\.9\.0[^]*1\.4\.0/)
@@ -342,10 +346,12 @@ test('a new version of the mod or of the tracker is announced once, with the com
   await $.command.run({ ...RUN, args: 'updates' })
   expect(seen.toasts.length).toBe(2)
 
+  // Aucune installation de la marketplace : copie locale, sans bouton d'installation.
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'copy-mod' })
+  expect(await ui.find({ type: 'Text', text: /does not come from the marketplace/ })).toBeTruthy()
+  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
   await ui.press({ key: 'copy-site' })
-  expect(seen.copied).toEqual(['claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c', 'python app/run.py update'])
+  expect(seen.copied).toEqual(['python app/run.py update'])
   await ui.unmount()
 })
 
@@ -357,13 +363,15 @@ test('GitHub is read once a day at most, never when turned off, and an odd answe
   seen.now += 86_400_000
   await $.command.run({ ...RUN, args: 'updates on' })
   expect(seen.asked).toBe(2)
-  expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/no newer version/)
+  expect((await $.command.run({ ...RUN, args: 'updates' })).text).toMatch(/check failed/)
 
   seen.now += 86_400_000
   const before = seen.asked
   expect((await $.command.run({ ...RUN, args: 'maj off' })).text).toMatch(/off/)
-  await $.command.run({ ...RUN, args: 'updates' })
   expect(seen.asked).toBe(before)
+  // Demandée à la main, la recherche marche même coupée.
+  await $.command.run({ ...RUN, args: 'updates' })
+  expect(seen.asked).toBeGreaterThan(before)
   expect(seen.toasts).toEqual([])
 })
 
@@ -373,5 +381,215 @@ test('without the tracker, the pane offers its install command and its guide', a
   await ui.press({ key: 'copy-install' })
   expect(seen.copied.join()).toMatch(/^git clone https:\/\/github\.com\/Audr1c\/QuotaClaude\.git/)
   expect((await ui.find({ type: 'Link' }))?.props.href).toMatch(/^https:\/\/github\.com\/Audr1c\/QuotaClaude/)
+  await ui.unmount()
+})
+
+type On = Parameters<typeof updatesEngine>[0]
+
+/** Le moteur des mises à jour, plus un faux `claude plugin` : rien n'est lancé pour de vrai. */
+const installEngine = (on: On, published = '0.10.0') => {
+  const clock = mock.clock(on, { now: 100 * 86_400_000 })
+  const cli = {
+    ran: [] as { argv: string[]; cwd?: string; timeoutMs?: number }[],
+    root: '',
+    /** `folder` : la copie vient d'un dossier local ; `missing` : pas de `claude` ; `fail` : code de sortie 1. */
+    mode: 'market' as 'market' | 'folder' | 'missing' | 'fail',
+    scopes: [{ scope: 'user' }] as { scope: string; projectPath?: string }[],
+    newVersion: published,
+    hold: null as Promise<void> | null,
+  }
+  const seen = { kept: new Map<string, unknown>(), toasts: [] as string[], copied: [] as string[], isOffline: false, asked: 0 }
+  const result = (exitCode: number, stdout: string) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+  on('session.usage', () => ({ value: USAGE }))
+  on('session.root', () => ({ value: '/work/app' }))
+  on('store.get', (_, e) => ({ value: seen.kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    seen.kept.set(e.key, e.value)
+
+    return { value: undefined }
+  })
+  on('fs.read', (_, e) => {
+    if (e.path.endsWith('plugin.json')) {
+      cli.root = e.path.slice(0, -'/.claude-plugin/plugin.json'.length)
+
+      return { value: JSON.stringify({ version: '0.9.0' }) }
+    }
+
+    throw new Error('ENOENT')
+  })
+  on('http.fetch', (_, e) => {
+    if (seen.isOffline) {
+      throw new Error('offline')
+    }
+
+    const isGithub = e.url.startsWith('https://raw.githubusercontent.com/')
+    seen.asked += isGithub ? 1 : 0
+
+    return { value: { ok: isGithub, status: isGithub ? 200 : 503, headers: {}, text: JSON.stringify({ version: published }) } }
+  })
+  on('process.run', async (_, e) => {
+    cli.ran.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
+
+    if (cli.mode === 'missing') {
+      return { deny: 'spawn claude ENOENT' }
+    }
+
+    if (e.argv[2] === 'list') {
+      // Dossier local : aucune installation de la marketplace, quel que soit le dossier d'où tournent les tests.
+      const installed = cli.mode === 'folder' ? [] : cli.scopes.map(s => ({ id: 'tracker-bars@audr1c', installPath: cli.root, ...s }))
+
+      return result(0, JSON.stringify([...installed, { id: 'tracker-bars@inline', scope: 'session', installPath: cli.root }]))
+    }
+
+    await cli.hold
+
+    if (cli.mode === 'fail') {
+      return result(1, `noise\n${JSON.stringify({ outcome: 'failed', message: 'Cloning…\nFailed to refresh marketplace' })}\n`)
+    }
+
+    return result(0, JSON.stringify({ outcome: 'ok', newVersion: cli.newVersion }))
+  })
+  on('ui.toast', (_, e) => {
+    seen.toasts.push(JSON.stringify(e))
+
+    return { value: undefined }
+  })
+  on('ui.copy', (_, e) => {
+    seen.copied.push(e.text)
+
+    return { value: { isCopied: true } }
+  })
+  const writes = () => cli.ran.filter(r => r.argv[2] !== 'list').map(r => r.argv.slice(2).join(' '))
+
+  return { clock, cli, seen, writes }
+}
+
+const UPDATE_RUN = ['marketplace update audr1c --json', 'update tracker-bars@audr1c --scope user --json']
+
+test('the panel shows the installed version, checks on click, and installs only on a second click', async ($, on) => {
+  const { clock, cli, seen, writes } = installEngine(on)
+  seen.kept.set('updateCheck', false)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /tracker-bars 0\.9\.0 · not checked yet/ })).toBeTruthy()
+  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+
+  await ui.press({ key: 'check-0' })
+  await clock.advance(0)
+  expect(await ui.find({ type: 'Text', text: /checked just now · 0\.10\.0 available/ })).toBeTruthy()
+  // La recherche prévient, elle n'installe pas.
+  expect(writes()).toEqual([])
+  expect(await ui.find({ key: 'copy-mod' })).toBeUndefined()
+
+  await ui.press({ key: 'install-mod' })
+  await clock.advance(0)
+  expect(writes()).toEqual(UPDATE_RUN)
+  expect(cli.ran.every(r => r.argv[0] === 'claude' && Number(r.timeoutMs) > 0)).toBe(true)
+  expect(cli.ran.some(r => r.argv.includes('-y') || r.argv.includes('--accept-command'))).toBe(false)
+  expect(await ui.find({ type: 'Text', text: /0\.10\.0 installed\. Type \/reload-plugins/ })).toBeTruthy()
+  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+  expect(seen.toasts.join()).toMatch(/reload-plugins/)
+  await ui.unmount()
+})
+
+test('a second click while installing does nothing, from the panel or the command', async ($, on) => {
+  const { clock, cli, writes } = installEngine(on)
+  let release = () => {}
+  cli.hold = new Promise<void>(done => {
+    release = done
+  })
+  await $.command.run({ ...RUN, args: 'update' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'install-mod' })
+  await clock.advance(0)
+  expect(await ui.find({ type: 'Text', text: /Installing tracker-bars 0\.10\.0/ })).toBeTruthy()
+  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+  expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/already/)
+  release()
+  await clock.advance(0)
+  expect(writes()).toEqual(UPDATE_RUN)
+  await ui.unmount()
+})
+
+test('a failed install gives a short reason and the command to copy', async ($, on) => {
+  const { clock, cli, seen } = installEngine(on)
+  await $.command.run({ ...RUN, args: 'update' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  for (const [mode, reason] of [['fail', /Update failed: Failed to refresh marketplace$/], ['missing', /`claude` was not found/]] as const) {
+    cli.mode = mode
+    await ui.press({ key: 'install-mod' })
+    await clock.advance(0)
+    expect(await ui.find({ type: 'Text', text: reason })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /noise|Cloning/ })).toBeUndefined()
+  }
+
+  await ui.press({ key: 'copy-mod' })
+  expect(seen.copied).toEqual(['claude plugin marketplace update audr1c; claude plugin update tracker-bars@audr1c'])
+
+  // Sortie 0 mais version inchangée : ce n'est pas une réussite.
+  cli.mode = 'market'
+  cli.newVersion = '0.9.0'
+  await ui.press({ key: 'install-mod' })
+  await clock.advance(0)
+  expect(await ui.find({ type: 'Text', text: /no newer version yet/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('each install that applies to this project is updated in its own scope', async ($, on) => {
+  const { clock, cli, writes } = installEngine(on)
+  cli.scopes = [{ scope: 'local', projectPath: '/work/app' }, { scope: 'project', projectPath: '/work/other' }]
+  expect((await $.command.run({ ...RUN, args: 'maj installer' })).text).toMatch(/Installing/)
+  await clock.advance(0)
+  expect(writes()).toEqual(['marketplace update audr1c --json', 'update tracker-bars@audr1c --scope local --json'])
+  expect(cli.ran[cli.ran.length - 1]?.cwd).toBe('/work/app')
+  expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/installed/)
+})
+
+test('only an installation or a cached copy comes from the marketplace', () => {
+  const folder = '/home/x/dev/usage-bars'
+  const cache = '/home/x/.claude/plugins/cache/audr1c/tracker-bars/0.9.0'
+  const other = '/elsewhere/cache/audr1c/tracker-bars/0.8.0'
+
+  expect([isMarketplaceCopy(folder, []), isMarketplaceCopy(folder, [other]), isMarketplaceCopy(folder, null)]).toEqual([false, false, false])
+  expect([isMarketplaceCopy(cache, []), isMarketplaceCopy(cache, [other]), isMarketplaceCopy(cache, null)]).toEqual([false, true, true])
+  expect([isMarketplaceCopy(folder, [`${folder}/`]), isMarketplaceCopy('C:\\x\\usage-bars', ['C:/x/usage-bars'])]).toEqual([true, true])
+})
+
+test('a copy from a local folder keeps the check, without an install button, in both languages', async ($, on) => {
+  const { clock, cli, seen, writes } = installEngine(on)
+  cli.mode = 'folder'
+  on('ui.panes', () => ({ value: [] }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  expect((await $.command.run({ ...RUN, args: 'update install' })).text).toMatch(/local folder/)
+  expect((await $.command.run({ ...RUN, args: 'update' })).text).toMatch(/0\.10\.0 .*local folder/)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ key: 'install-mod' })).toBeUndefined()
+  await ui.press({ key: 'lang-fr' })
+  expect(await ui.find({ type: 'Text', text: /dossier local/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /vérifié à l'instant · 0\.10\.0 disponible/ })).toBeTruthy()
+
+  seen.isOffline = true
+  await clock.advance(5 * 60_000)
+  await ui.press({ key: 'check-0' })
+  await clock.advance(0)
+  expect(await ui.find({ type: 'Text', text: /échec de la vérification/ })).toBeTruthy()
+  expect(writes()).toEqual([])
+  await ui.unmount()
+})
+
+test('the French panel says when the mod is up to date, and how long ago it checked', async ($, on) => {
+  const { clock, seen } = installEngine(on, '0.9.0')
+  on('ui.panes', () => ({ value: [] }))
+  on('command.register', () => ({ value: { command: 'bars' } }))
+  await $.command.run({ ...RUN, args: 'lang fr' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'check-0' })
+  await clock.advance(0)
+  expect(await ui.find({ type: 'Text', text: /vérifié à l'instant · à jour/ })).toBeTruthy()
+  expect((await $.command.run({ ...RUN, args: 'maj installer' })).text).toMatch(/pas de version plus récente/)
+  expect(seen.asked).toBe(2)
+  await clock.advance(7 * 60_000)
+  await ui.press({ key: 'lang-fr' })
+  expect(await ui.find({ type: 'Text', text: /vérifié il y a 7 min/ })).toBeTruthy()
   await ui.unmount()
 })

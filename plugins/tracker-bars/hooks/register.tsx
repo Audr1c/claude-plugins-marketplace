@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
-import type { Api, Lang, Levels, Promo, Tokens, Tracker, Updates, Variant, Window } from '../types'
+import type { Api, Check, Install, Lang, Levels, Promo, Tokens, Tracker, Updates, Variant, Window } from '../types'
 
 // Palette de claude-usage-tracker (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
@@ -96,6 +96,10 @@ const variant = atom({ plugin: 'tracker-bars', key: 'variant' } as const, 'rythm
 const siteClicks = atom({ plugin: 'tracker-bars', key: 'siteClicks' } as const, 0)
 const tracker = atom({ plugin: 'tracker-bars', key: 'tracker' } as const, null)
 const updates = atom({ plugin: 'tracker-bars', key: 'updates' } as const, { mod: null, site: null })
+const check = atom({ plugin: 'tracker-bars', key: 'check' } as const, null)
+const install = atom({ plugin: 'tracker-bars', key: 'install' } as const, null)
+// Compte les clics sur « Vérifier les mises à jour », pour la même raison que `siteClicks`.
+const checkClicks = atom({ plugin: 'tracker-bars', key: 'checkClicks' } as const, 0)
 const lang = atom({ plugin: 'tracker-bars', key: 'lang' } as const, 'en')
 
 // ---------- langue ----------
@@ -127,7 +131,7 @@ const EN = {
   toastWeek: 'Week',
   // Commande
   commandDescription: 'Usage bars: pick a version (mini, pace, detail, off), open the panel, set the language or the tracker folder, look for updates',
-  commandHint: 'mini | pace | detail | off | panel | lang [en|fr] | tracker [path] | updates [on|off]',
+  commandHint: 'mini | pace | detail | off | panel | lang [en|fr] | tracker [path] | update [install|on|off]',
   localServer: 'local server',
   readFrom: (s: string) => `reading from ${s}`,
   noReading: 'no reading found',
@@ -155,7 +159,6 @@ const EN = {
   noQuota: 'No quota figures yet: they arrive with the first reply of the session.',
   noTrackerPane: 'No reading found. Start the tracker server (python app/run.py start), or set its folder: /bars tracker <path>.',
   tokenExpired: 'Tracker token expired: run `claude` once in a terminal.',
-  tokenExpires: (d: string) => `Tracker token: expires in ${d}.`,
   trackerError: 'Tracker error: ',
   // Installation et mises à jour
   installWhat: 'Not installed? It keeps your history, the breakdown and the costs, in a page on your computer.',
@@ -172,6 +175,25 @@ const EN = {
   upToDate: 'Bars: no newer version found.',
   updatesOff: 'Update check off. /bars updates on turns it back on.',
   updatesOn: 'Update check on: once a day, the version number is read on GitHub.',
+  checkButton: 'Check for updates',
+  checking: 'checking…',
+  checkedAgo: (d: string) => `checked ${d} ago`,
+  checkedNow: 'checked just now',
+  neverChecked: 'not checked yet',
+  isUpToDate: 'up to date',
+  isAvailable: (v: string) => `${v} available`,
+  checkFailed: 'check failed (offline?)',
+  updateTo: (v: string) => `Update to ${v}`,
+  installing: (v: string) => `Installing tracker-bars ${v}…`,
+  installed: (v: string) => `tracker-bars ${v} installed. Type /reload-plugins to use it.`,
+  installFailed: (why: string) => `Update failed: ${why}`,
+  alreadyInstalling: 'An update is already being installed.',
+  localCopy: 'This copy does not come from the marketplace (local folder): update it there.',
+  installHow: '/bars update install installs it. Or run this command in a terminal, then /reload-plugins here:',
+  noClaude: '`claude` was not found on the PATH',
+  tooLong: 'the command took too long',
+  notInstalled: 'no installation found for this project',
+  stillOld: 'the marketplace has no newer version yet',
   band: 'Band:',
   language: 'Language:',
 }
@@ -195,7 +217,7 @@ const FR: typeof EN = {
   toastFive: 'Fenêtre 5 h',
   toastWeek: 'Semaine',
   commandDescription: "Barres d'usage : choisir la version (mini, rythme, detail, off), ouvrir le panneau, changer la langue, indiquer le dossier du tracker ou chercher une mise à jour",
-  commandHint: 'mini | rythme | detail | off | panneau | lang [en|fr] | tracker [chemin] | maj [on|off]',
+  commandHint: 'mini | rythme | detail | off | panneau | lang [en|fr] | tracker [chemin] | maj [installer|on|off]',
   localServer: 'serveur local',
   readFrom: s => `relevé lu depuis ${s}`,
   noReading: 'aucun relevé trouvé',
@@ -222,7 +244,6 @@ const FR: typeof EN = {
   noQuota: "Pas encore de chiffres de quota : ils arrivent avec la première réponse de la session.",
   noTrackerPane: 'Aucun relevé trouvé. Lance le serveur du tracker (python app/run.py start), ou indique son dossier : /bars tracker <chemin>.',
   tokenExpired: 'Jeton du tracker expiré : lance `claude` une fois dans un terminal.',
-  tokenExpires: d => `Jeton du tracker : expire dans ${d}.`,
   trackerError: 'Erreur du tracker : ',
   installWhat: "Pas encore installé ? Il garde l'historique, la répartition et les coûts, dans une page sur ton ordinateur.",
   installCopy: "Copier la commande d'installation",
@@ -238,6 +259,25 @@ const FR: typeof EN = {
   upToDate: 'Barres : pas de version plus récente trouvée.',
   updatesOff: 'Recherche de mises à jour coupée. /bars maj on la remet.',
   updatesOn: 'Recherche de mises à jour active : une fois par jour, le numéro de version est lu sur GitHub.',
+  checkButton: 'Vérifier les mises à jour',
+  checking: 'vérification…',
+  checkedAgo: d => `vérifié il y a ${d}`,
+  checkedNow: "vérifié à l'instant",
+  neverChecked: 'pas encore vérifié',
+  isUpToDate: 'à jour',
+  isAvailable: v => `${v} disponible`,
+  checkFailed: 'échec de la vérification (hors ligne ?)',
+  updateTo: v => `Mettre à jour vers ${v}`,
+  installing: v => `Installation de tracker-bars ${v}…`,
+  installed: v => `tracker-bars ${v} installée. Tape /reload-plugins pour l'utiliser.`,
+  installFailed: why => `Échec de la mise à jour : ${why}`,
+  alreadyInstalling: 'Une mise à jour est déjà en cours.',
+  localCopy: 'Cette copie ne vient pas de la marketplace (dossier local) : mets-la à jour là.',
+  installHow: "/bars maj installer l'installe. Ou lance cette commande dans un terminal, puis /reload-plugins ici :",
+  noClaude: '`claude` est introuvable dans le PATH',
+  tooLong: 'la commande a pris trop de temps',
+  notInstalled: 'aucune installation trouvée pour ce projet',
+  stillOld: "la marketplace n'a pas encore de version plus récente",
   band: 'Bande :',
   language: 'Langue :',
 }
@@ -848,7 +888,11 @@ const lastDay = (hourly: [string, number][], now: number): number[] => {
 
 // ---------- installation et mises à jour ----------
 // Le numéro publié est lu sur GitHub une fois par jour au plus, toutes sessions confondues : la date et la réponse sont
-// dans le store. Rien n'est envoyé, rien n'est installé. `/bars updates off` coupe tout.
+// dans le store. Rien n'est envoyé. La recherche ne fait que prévenir : seul un clic (ou `/bars update install`) installe.
+// `/bars updates off` coupe la recherche quotidienne ; la recherche à la main reste possible.
+const PLUGIN_NAME = 'tracker-bars'
+const MARKETPLACE = 'audr1c'
+const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE}`
 const VERSION_URL = 'https://raw.githubusercontent.com/Audr1c/claude-plugins-marketplace/main/plugins/tracker-bars/.claude-plugin/plugin.json'
 // Le tracker compare lui-même sa version (une fois par jour, et jamais si on l'a coupé dans ses réglages).
 const SITE_UPDATE_URL = 'http://127.0.0.1:8765/api/v1/update'
@@ -884,6 +928,28 @@ const versionIn = (text: string): string | null => {
   return typeof v === 'string' && versionOf(v) ? v.trim() : null
 }
 
+/** La version de la copie qui tourne, ou null. */
+const runningVersion = async ($: EngineInterface): Promise<string | null> => {
+  try {
+    return versionIn(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`))
+  } catch {
+    return null
+  }
+}
+
+/** La version installée, et la date et le sort de la dernière recherche (toutes sessions confondues). */
+const snapshot = async ($: EngineInterface): Promise<Omit<Check, 'isLocal'>> => {
+  const current = await runningVersion($)
+
+  try {
+    const checkedAt = await $.store.get('updateCheckedAt')
+
+    return { current, checkedAt: typeof checkedAt === 'number' ? checkedAt : null, isFailed: (await $.store.get('updateFailed')) === true }
+  } catch {
+    return { current, checkedAt: null, isFailed: false }
+  }
+}
+
 /** La nouvelle version du mod, ou null. Hors ligne : la dernière réponse connue. */
 const newMod = async ($: EngineInterface, isForced: boolean): Promise<Updates['mod']> => {
   const now = await $.clock.now()
@@ -894,19 +960,175 @@ const newMod = async ($: EngineInterface, isForced: boolean): Promise<Updates['m
   if (isForced || typeof checkedAt !== 'number' || now - checkedAt >= CHECK_EVERY || checkedAt > now) {
     // Noté avant la demande : un échec compte aussi, et une autre session ouverte en même temps ne redemande pas.
     await $.store.set('updateCheckedAt', now)
+    let found: string | null = null
 
     try {
       const res = await $.http.fetch(VERSION_URL, { timeoutMs: 5000 })
-      latest = (res.ok ? versionIn(res.text) : null) ?? latest
-      await $.store.set('updateLatest', latest)
+      found = res.ok ? versionIn(res.text) : null
     } catch {
       // Hors ligne ou GitHub en panne : demain.
     }
+
+    latest = found ?? latest
+    await $.store.set('updateLatest', latest)
+    await $.store.set('updateFailed', found === null)
   }
 
-  const current = versionIn(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`))
+  const current = await runningVersion($)
 
   return latest !== null && current !== null && isNewer(latest, current) ? { current, latest } : null
+}
+
+// ---------- installation d'une mise à jour ----------
+// Pour réutiliser ce bloc ailleurs : changer PLUGIN_NAME, MARKETPLACE et VERSION_URL.
+
+/** Une installation telle que la donne `claude plugin list --json`. */
+type Installed = { id: string; scope: string; installPath: string; projectPath?: string }
+
+const normalPath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '')
+
+/** Le dossier est-il la copie que Claude Code range dans son cache : `…/cache/<marketplace>/<plugin>/<version>` ? */
+const isCachePath = (root: string): boolean => new RegExp(`/cache/${MARKETPLACE}/${PLUGIN_NAME}/[^/]+$`).test(normalPath(root))
+
+/** La dernière ligne non vide d'un texte, coupée court : rien d'autre d'une sortie de commande n'est montré. */
+const lastLine = (text: string): string => {
+  const line = text.split('\n').map(l => l.trim()).filter(l => l !== '').pop() ?? ''
+
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line
+}
+
+/** La ligne JSON que `--json` écrit en dernier, ou un objet vide. */
+const jsonLine = (stdout: string): { message?: unknown; newVersion?: unknown } => {
+  try {
+    const value: unknown = JSON.parse(stdout.trim().split('\n').pop() ?? '')
+
+    return typeof value === 'object' && value !== null ? value : {}
+  } catch {
+    return {}
+  }
+}
+
+/** Lance `claude plugin …` sans shell. Jette une raison courte si la commande ne démarre pas, dure trop ou échoue. */
+const claudePlugin = async ($: EngineInterface, args: string[], timeoutMs: number, cwd?: string): Promise<string> => {
+  const { t } = LOCALES[await read($, lang)]
+  let res
+
+  try {
+    res = await $.process.run(['claude', 'plugin', ...args], { timeoutMs, ...(cwd ? { cwd } : {}) })
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error)
+
+    throw new Error(/ENOENT|not found/i.test(why) ? t.noClaude : /time/i.test(why) ? t.tooLong : lastLine(why))
+  }
+
+  if (res.exitCode !== 0) {
+    const { message } = jsonLine(res.stdout)
+
+    throw new Error(lastLine(typeof message === 'string' ? message : res.stderr || res.stdout) || `exit ${res.exitCode}`)
+  }
+
+  return res.stdout
+}
+
+const installs = async ($: EngineInterface): Promise<Installed[]> => {
+  const all = JSON.parse(await claudePlugin($, ['list', '--json'], 30_000)) as Installed[]
+
+  return all.filter(i => i.id === PLUGIN_ID)
+}
+
+/** La décision seule, sur le dossier qui tourne et ceux des installations ; `null` : `claude` n'a pas répondu. */
+export const isMarketplaceCopy = (root: string, installPaths: string[] | null): boolean => {
+  // `claude` ne répond pas : le chemin suffit, et un clic dira pourquoi ça échoue.
+  if (installPaths === null) {
+    return isCachePath(root)
+  }
+
+  // Le dossier d'une installation, ou une copie du cache que l'installation a déjà quittée (mise à jour ailleurs).
+  return installPaths.some(p => normalPath(p) === normalPath(root)) || (installPaths.length > 0 && isCachePath(root))
+}
+
+/** La copie qui tourne vient-elle de la marketplace ? Sinon (dossier local), aucun bouton d'installation. */
+const isFromMarketplace = async ($: EngineInterface): Promise<boolean> => {
+  const paths = await installs($).then(
+    found => found.map(i => i.installPath),
+    () => null,
+  )
+
+  return isMarketplaceCopy($.plugin.root, paths)
+}
+
+/** Les installations à mettre à jour : celles qui valent pour ce projet, et d'abord celle qui tourne. */
+const targets = async ($: EngineInterface, found: Installed[]): Promise<Installed[]> => {
+  const project = normalPath(await $.session.root().catch(() => ''))
+  const applies = found.filter(i => i.projectPath === undefined || `${project}/`.startsWith(`${normalPath(i.projectPath)}/`))
+  const running = found.filter(i => normalPath(i.installPath) === normalPath($.plugin.root))
+  const both = running.filter(i => applies.includes(i))
+
+  return both.length > 0 ? both : running.length > 0 ? running : applies
+}
+
+// Ces deux marques vivent avec le module : après un rechargement, plus rien n'est en cours.
+let isInstalling = false
+let pendingCheck: Promise<void> | null = null
+
+const runInstall = async ($: EngineInterface, latest: string): Promise<void> => {
+  const { t } = LOCALES[await read($, lang)]
+
+  try {
+    const picked = await targets($, await installs($))
+
+    if (picked.length === 0) {
+      throw new Error(t.notInstalled)
+    }
+
+    await claudePlugin($, ['marketplace', 'update', MARKETPLACE, '--json'], 180_000)
+    let version = latest
+
+    // Jamais `-y` ni `--accept-command` : une commande déclarée par la marketplace se confirme par une personne.
+    for (const i of picked) {
+      const { newVersion } = jsonLine(await claudePlugin($, ['update', PLUGIN_ID, '--scope', i.scope, '--json'], 180_000, i.projectPath))
+      version = typeof newVersion === 'string' ? newVersion : version
+    }
+
+    const current = await runningVersion($)
+
+    // Une sortie 0 ne suffit pas : la marketplace peut ne pas avoir encore la version lue sur GitHub.
+    if (current !== null && !isNewer(version, current)) {
+      throw new Error(t.stillOld)
+    }
+
+    await update($, install, (): Install => ({ state: 'done', version, reason: '' }))
+    $.ui.toast(t.installed(version))
+  } catch (error) {
+    const reason = lastLine(error instanceof Error ? error.message : String(error))
+    await update($, install, (): Install => ({ state: 'failed', version: latest, reason }))
+    $.ui.toast(t.installFailed(reason))
+  } finally {
+    isInstalling = false
+    $.ui.invalidate('ui.render')
+  }
+}
+
+/** Lance l'installation sans la faire attendre à l'appelant ; false si une autre est déjà en cours. */
+const startInstall = async ($: EngineInterface, latest: string): Promise<boolean> => {
+  // Posé avant le premier `await` : un second clic ne passe pas.
+  if (isInstalling) {
+    return false
+  }
+
+  isInstalling = true
+
+  try {
+    await update($, install, (): Install => ({ state: 'installing', version: latest, reason: '' }))
+    $.ui.invalidate('ui.render')
+    // Par une minuterie : un bouton ou une commande n'a que quelques secondes, l'installation peut durer des minutes.
+    $.clock.after(0, () => runInstall($, latest))
+  } catch (error) {
+    isInstalling = false
+    throw error
+  }
+
+  return true
 }
 
 /** La nouvelle version du tracker, demandée à son serveur local ; null s'il ne tourne pas. */
@@ -919,16 +1141,23 @@ const newSite = async ($: EngineInterface): Promise<Updates['site']> => {
     : null
 }
 
-/** Cherche les nouvelles versions, et prévient une seule fois pour chacune. */
-const checkUpdates = async ($: EngineInterface, isForced = false): Promise<void> => {
+/**
+ * Cherche les nouvelles versions, et prévient une seule fois pour chacune. N'installe jamais rien.
+ * `isForced` : demandé à la main, lit GitHub tout de suite, même quand la recherche quotidienne est coupée.
+ */
+const lookForUpdates = async ($: EngineInterface, isForced: boolean): Promise<void> => {
   try {
-    if ((await $.store.get('updateCheck')) === false) {
-      await update($, updates, () => ({ mod: null, site: null }))
+    if (!isForced && (await $.store.get('updateCheck')) === false) {
+      const seen = await snapshot($)
+      await update($, check, was => ({ isLocal: was?.isLocal ?? false, ...seen }))
 
       return
     }
 
     const [mod, site] = await Promise.all([newMod($, isForced).catch(() => null), newSite($).catch(() => null)])
+    const isLocal = mod !== null && !(await isFromMarketplace($))
+    const seen = await snapshot($)
+    await update($, check, () => ({ isLocal, ...seen }))
     await update($, updates, () => ({ mod, site }))
     $.ui.invalidate('ui.render')
 
@@ -943,6 +1172,23 @@ const checkUpdates = async ($: EngineInterface, isForced = false): Promise<void>
   } catch {
     // Un avis de mise à jour ne gêne jamais les barres.
   }
+}
+
+/** `lookForUpdates`, avec l'état « vérification… » ; un second clic attend la recherche déjà en cours. */
+const checkUpdates = ($: EngineInterface, isForced = false): Promise<void> => {
+  if (!isForced) {
+    return lookForUpdates($, false)
+  }
+
+  if (pendingCheck === null) {
+    pendingCheck = lookForUpdates($, true).finally(() => {
+      pendingCheck = null
+      $.ui.invalidate('ui.render')
+    })
+    $.ui.invalidate('ui.render')
+  }
+
+  return pendingCheck
 }
 
 const setVariant = async ($: EngineInterface, to: Variant): Promise<void> => {
@@ -1115,25 +1361,50 @@ export const register: Register = on => {
       return { text: LOCALES[to].t.langSet }
     }
 
-    // /bars updates [on | off] : cherche tout de suite une nouvelle version, ou règle la recherche quotidienne.
-    const updating = /^(?:updates?|maj)(?:\s+(on|off))?$/.exec(arg)
+    // /bars update [install | on | off] : cherche tout de suite, installe, ou règle la recherche quotidienne.
+    const updating = /^(?:updates?|maj)(?:\s+(on|off|install|installer))?$/.exec(arg)
 
     if (updating) {
-      if (updating[1] !== undefined) {
-        await $.store.set('updateCheck', updating[1] === 'on')
+      const word = updating[1]
+
+      if (word === 'on' || word === 'off') {
+        await $.store.set('updateCheck', word === 'on')
+
+        if (word === 'off') {
+          await update($, updates, () => ({ mod: null, site: null }))
+        }
+
         await checkUpdates($)
 
-        return { text: updating[1] === 'on' ? t.updatesOn : t.updatesOff }
+        return { text: word === 'on' ? t.updatesOn : t.updatesOff }
       }
 
-      if ((await $.store.get('updateCheck')) === false) {
-        return { text: t.updatesOff }
+      if (isInstalling) {
+        return { text: t.alreadyInstalling }
       }
 
       await checkUpdates($, true)
       const { mod, site } = await read($, updates)
+      const seen = await read($, check)
+      const last = await read($, install)
+      const done = last?.state === 'done' && (mod === null || !isNewer(mod.latest, last.version)) ? t.installed(last.version) : null
+      const failed = seen?.isFailed ? `${PLUGIN_NAME}: ${t.checkFailed}` : null
+
+      if (word !== undefined) {
+        if (done !== null || mod === null) {
+          return { text: done ?? failed ?? t.upToDate }
+        }
+
+        if (seen?.isLocal) {
+          return { text: `${t.newMod(mod.latest, mod.current)} ${t.localCopy}` }
+        }
+
+        return { text: (await startInstall($, mod.latest)) ? t.installing(mod.latest) : t.alreadyInstalling }
+      }
+
+      const own = done ?? (mod ? `${t.newMod(mod.latest, mod.current)} ${seen?.isLocal ? t.localCopy : `${t.installHow} ${UPDATE_COMMAND}`}` : failed)
       const found = [
-        ...(mod ? [`${t.newMod(mod.latest, mod.current)} ${t.newModHow} ${UPDATE_COMMAND}`] : []),
+        ...(own === null ? [] : [own]),
         ...(site ? [`${t.newSite(site.latest, site.current)} ${t.newSiteHow} ${SITE_UPDATE_COMMAND}`] : []),
       ]
 
@@ -1445,6 +1716,10 @@ export const register: Register = on => {
     const time = Math.floor((await $.clock.now()) / 60_000) * 60_000
     const { Box, Button, Link, Text } = $.ui.resolve(e)
     const news = await read($, updates)
+    // Avant la première recherche (ou juste après un rechargement), la version installée est lue ici.
+    const seen = (await read($, check)) ?? { isLocal: false, ...(await snapshot($)) }
+    const progress = await read($, install)
+    const checks = await read($, checkClicks)
     const currentLang = await read($, lang)
     const { t, decimal, pct, money, duration, shortDuration, shortClock, resetClock } = LOCALES[currentLang]
     const isText = e.surface === 'terminal'
@@ -1473,17 +1748,10 @@ export const register: Register = on => {
       )
     }
 
-    /** Jeton expiré (ou dans moins d'une heure) : une seule ligne, qui dit quoi faire. Sinon, l'erreur du tracker. */
+    /** Le tracker fait renouveler son jeton tout seul : l'alerte ne sort que si un relevé a échoué avec un jeton expiré. */
     const alerts = () => {
-      const expiry = data?.tokenExpiresAt ? Date.parse(data.tokenExpiresAt) - time : NaN
-      const text =
-        Number.isFinite(expiry) && expiry < 3600_000
-          ? expiry <= 0
-            ? t.tokenExpired
-            : t.tokenExpires(duration(expiry))
-          : data?.error
-            ? `${t.trackerError}${data.error}`
-            : ''
+      const isExpired = data?.tokenExpiresAt ? Date.parse(data.tokenExpiresAt) <= time : false
+      const text = !data?.error ? '' : isExpired ? t.tokenExpired : `${t.trackerError}${data.error}`
 
       return text === ''
         ? []
@@ -1593,15 +1861,50 @@ export const register: Register = on => {
     /** Un avis de nouvelle version : ce qui est sorti, la commande, et de quoi la copier. */
     const notice = (key: string, what: string, how: string, command: string) => (
       <Box flexDirection="column" marginBottom={1}>
-        <Text bold wrap="wrap">{what}</Text>
+        {what === '' ? null : <Text bold wrap="wrap">{what}</Text>}
         <Text dimColor wrap="wrap">{how}</Text>
         <Text mono wrap="wrap">{command}</Text>
         <Box flexDirection="row">{copyButton(key, t.copyCommand, command)}</Box>
       </Box>
     )
 
-    if (news.mod) {
-      rows.push(notice('copy-mod', t.newMod(news.mod.latest, news.mod.current), t.newModHow, UPDATE_COMMAND))
+    // La version à proposer, et ce que l'installation demandée par un clic est devenue.
+    const latest = news.mod && (seen.current === null || isNewer(news.mod.latest, seen.current)) ? news.mod.latest : null
+    const isDone = progress?.state === 'done' && seen.current !== null && isNewer(progress.version, seen.current) && !(latest && isNewer(latest, progress.version))
+
+    if (progress?.state === 'installing' && isInstalling) {
+      rows.push(<Text bold wrap="wrap">{t.installing(progress.version)}</Text>)
+    } else if (isDone && progress) {
+      rows.push(
+        <Box marginBottom={1}>
+          <Text bold color={UNDER} wrap="wrap">{t.installed(progress.version)}</Text>
+        </Box>,
+      )
+    } else if (news.mod && latest) {
+      rows.push(
+        <Box flexDirection="column" marginBottom={1}>
+          <Text bold wrap="wrap">{t.newMod(latest, news.mod.current)}</Text>
+          {seen.isLocal ? (
+            <Text dimColor wrap="wrap">{t.localCopy}</Text>
+          ) : (
+            <Box flexDirection="row">
+              <Button
+                key="install-mod"
+                label={t.updateTo(latest)}
+                variant="primary"
+                onPress={async () => {
+                  await startInstall($, latest)
+                }}
+              />
+            </Box>
+          )}
+        </Box>,
+      )
+
+      if (!seen.isLocal && progress?.state === 'failed' && progress.version === latest) {
+        rows.push(<Text color={OVER} wrap="wrap">{t.installFailed(progress.reason)}</Text>)
+        rows.push(notice('copy-mod', '', t.newModHow, UPDATE_COMMAND))
+      }
     }
 
     if (news.site) {
@@ -1769,6 +2072,20 @@ export const register: Register = on => {
 
     const age = data?.fetchedAt ? time - Date.parse(data.fetchedAt) : NaN
 
+    // La ligne discrète des mises à jour : version installée, dernière recherche, résultat.
+    const sinceCheck = seen.checkedAt === null ? NaN : time - seen.checkedAt
+    const versionLine = [
+      `${PLUGIN_NAME} ${seen.current ?? '?'}`,
+      ...(pendingCheck !== null
+        ? [t.checking]
+        : seen.checkedAt === null
+          ? [t.neverChecked]
+          : [
+              sinceCheck < 60_000 ? t.checkedNow : t.checkedAgo(duration(sinceCheck)),
+              seen.isFailed ? t.checkFailed : latest && !isDone ? t.isAvailable(latest) : t.isUpToDate,
+            ]),
+    ].join(' · ')
+
     return (
       <Box flexDirection="column" paddingX={1}>
         {rows}
@@ -1795,6 +2112,18 @@ export const register: Register = on => {
             }}
           />
           {Number.isFinite(age) ? <Text dimColor>{t.readAgo(duration(age))}</Text> : null}
+        </Box>
+        <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
+          <Text dimColor wrap="wrap">{versionLine}</Text>
+          <Button
+            key={`check-${checks}`}
+            label={t.checkButton}
+            variant="secondary"
+            onPress={async () => {
+              await update($, checkClicks, n => n + 1)
+              $.clock.after(0, () => checkUpdates($, true))
+            }}
+          />
         </Box>
         <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={1}>
           <Text dimColor>{t.band}</Text>

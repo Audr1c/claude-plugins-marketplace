@@ -44,6 +44,12 @@ export type NewVersion = { current: string; latest: string }
 /** Les nouvelles versions connues, du mod et du tracker ; null : à jour, ou pas su. */
 export type Updates = { mod: NewVersion | null; site: NewVersion | null }
 
+/** La version installée du mod et la dernière recherche ; `isLocal` : la copie ne vient pas de la marketplace. */
+export type Check = { current: string | null; checkedAt: number | null; isFailed: boolean; isLocal: boolean }
+
+/** L'installation demandée par un clic : `version` visée ou installée, `reason` courte en cas d'échec. */
+export type Install = { state: 'installing' | 'done' | 'failed'; version: string; reason: string }
+
 declare module 'claude-code' {
   interface PluginState {
     'tracker-bars': {
@@ -53,6 +59,9 @@ declare module 'claude-code' {
       tracker: Tracker | null
       siteClicks: number
       updates: Updates
+      check: Check | null
+      install: Install | null
+      checkClicks: number
     }
   }
 }

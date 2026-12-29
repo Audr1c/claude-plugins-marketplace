@@ -1,0 +1,20 @@
+{
+  "name": "equipe",
+  "version": "0.6.0",
+  "description": "Team mode for any kind of work: Opus plans, specialized agents do the work, and you can add your own. With a live panel of the agents. English or French.",
+  "author": {
+    "name": "Audr1c",
+    "url": "https://github.com/Audr1c"
+  },
+  "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/equipe",
+  "repository": "https://github.com/Audr1c/claude-plugins-marketplace",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "subagents",
+    "collaboration",
+    "mod",
+    "français"
+  ],
+  "types": "./types/index.d.ts"
+}

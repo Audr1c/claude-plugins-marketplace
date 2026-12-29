@@ -1,6 +1,6 @@
 # Marketplace Claude Code d'Audr1c
 
-![Plugins Claude Code : tracker-bars et reglages, installation en deux commandes](docs/banniere.png)
+![Plugins Claude Code : tracker-bars, reglages et equipe, avec leurs commandes d'installation](docs/banniere.png)
 
 Une **marketplace** Claude Code est un catalogue de plugins. Une fois ajoutée, elle permet d'installer et de mettre à jour ces plugins avec `/plugin`.
 
@@ -8,6 +8,7 @@ Une **marketplace** Claude Code est un catalogue de plugins. Une fois ajoutée, 
 |---|---|
 | [`tracker-bars`](plugins/tracker-bars)<br><img src="plugins/tracker-bars/docs/versions.png" width="360" alt=""> | Barres d'usage au-dessus du prompt : fenêtre de 5 h, semaine, contexte, avec un repère de rythme. En anglais par défaut, en français avec `/bars lang fr`. Compagnon de [claude-usage-tracker (QuotaClaude)](https://github.com/Audr1c/QuotaClaude). |
 | [`reglages`](plugins/reglages)<br><img src="plugins/reglages/docs/pied-sombre.png" width="360" alt=""> | Réglages implication, explication et challenge : 3 skills et un mod qui affiche les niveaux sous le prompt. |
+| [`equipe`](plugins/equipe)<br><img src="plugins/equipe/docs/carte-sombre.png" width="360" alt=""> | Mode équipe : Opus planifie, des agents spécialisés exécutent, avec un panneau qui montre les agents en direct. S'active avec `/equipe`, et `/equipe-add` y ajoute tes propres membres. Panneau en anglais par défaut, en français avec `/equipe-lang fr`, et mise à jour en un clic. Les agents consomment du quota. |
 
 ## Installation
 
@@ -17,6 +18,7 @@ Dans un terminal (PowerShell sous Windows) :
 claude plugin marketplace add Audr1c/claude-plugins-marketplace
 claude plugin install tracker-bars@audr1c
 claude plugin install reglages@audr1c
+claude plugin install equipe@audr1c
 ```
 
 Puis tape `/reload-plugins` dans Claude Code, ou redémarre l'application. Si `claude` est introuvable, [installe d'abord Claude Code](https://code.claude.com/docs/en/quickstart). Dans l'application de bureau, `/plugin …` ouvre seulement la page des plugins : passe par le terminal.
@@ -27,9 +29,10 @@ Pour mettre à jour le catalogue, puis chaque plugin, dans un terminal (ensuite 
 claude plugin marketplace update audr1c
 claude plugin update tracker-bars@audr1c
 claude plugin update reglages@audr1c
+claude plugin update equipe@audr1c
 ```
 
-Les mods (bandes, panneaux, pied du prompt) ne s'affichent que dans l'**application de bureau**. Les skills de `reglages` marchent partout.
+Les mods de `tracker-bars` et de `reglages` (bande, panneaux, pied du prompt) ne s'affichent que dans l'**application de bureau**. Le panneau d'`equipe` est aussi prévu pour le terminal, mais n'y a pas encore été testé en conditions réelles. Les skills de `reglages` et d'`equipe` marchent partout.
 
 ## Structure
 
@@ -37,6 +40,7 @@ Les mods (bandes, panneaux, pied du prompt) ne s'affichent que dans l'**applicat
 .claude-plugin/marketplace.json   le catalogue
 plugins/tracker-bars/             un plugin par dossier, avec son README et ses images (docs/)
 plugins/reglages/
+plugins/equipe/
 docs/banniere.png                 la bannière ci-dessus
 outils/visuels/                   le script qui produit toutes les images
 ```

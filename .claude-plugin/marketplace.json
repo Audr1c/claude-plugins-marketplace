@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "audr1c",
-  "description": "Plugins Claude Code d'Audr1c : barres d'usage et réglages de collaboration.",
+  "description": "Plugins Claude Code d'Audr1c : barres d'usage, réglages de collaboration, et équipe d'agents.",
   "owner": {
     "name": "Audr1c"
   },
@@ -9,7 +9,7 @@
     {
       "name": "tracker-bars",
       "description": "Bars above the prompt: 5-hour window, week and context usage with a pace marker, in claude-usage-tracker's colors. English or French.",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "author": {
         "name": "Audr1c"
       },
@@ -27,6 +27,17 @@
       "category": "productivity",
       "source": "./plugins/reglages",
       "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/reglages"
+    },
+    {
+      "name": "equipe",
+      "description": "Team mode for any kind of work: Opus plans, specialized agents do the work, and you can add your own. With a live panel of the agents. English or French.",
+      "version": "0.6.0",
+      "author": {
+        "name": "Audr1c"
+      },
+      "category": "productivity",
+      "source": "./plugins/equipe",
+      "homepage": "https://github.com/Audr1c/claude-plugins-marketplace/tree/main/plugins/equipe"
     }
   ]
 }

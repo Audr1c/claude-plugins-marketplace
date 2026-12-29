@@ -33,7 +33,7 @@ Mod pour l'application de bureau Claude (onglet Code) : des **barres d'usage au-
 - **Alertes** : un toast quand la fenêtre de 5 h ou la semaine passe 75 % puis 90 %.
 - **Panneau d'usage** : l'anneau du tracker, avec des points jusqu'à l'endroit où le rythme actuel mène au reset (au-delà d'un trait rouge quand la fenêtre se remplit avant), puis les mêmes colonnes que la bande. Avec le tracker, il ajoute de petits graphiques : fenêtres de 5 h restantes cette semaine, répartition par produit, fenêtre de 5 h heure par heure, coût API des 7 derniers jours par famille de modèles, et coût d'une fenêtre de 5 h pleine. Un bouton ouvre le tracker dans le navigateur, où se trouvent tous les détails.
 - **Deux langues** : anglais par défaut, français avec `/bars lang fr` ou le bouton du panneau. Les dates, les nombres et les montants suivent la langue.
-- **Avis de mise à jour** : une fois par jour au plus, le mod lit son numéro de version publié sur GitHub. Quand une version plus récente existe, pour le mod ou pour le tracker qui tourne, un message le dit une fois et le panneau donne la commande, avec un bouton pour la copier. Rien ne s'installe tout seul et aucune donnée d'usage n'est envoyée. `/bars maj off` le coupe.
+- **Mises à jour** : une fois par jour au plus, le mod lit son numéro de version publié sur GitHub. Quand une version plus récente existe, pour le mod ou pour le tracker qui tourne, un message le dit une fois. Le bas du panneau montre la version installée, la date de la dernière vérification et un bouton **Vérifier les mises à jour**, qui marche même quand la recherche quotidienne est coupée. Pour le mod, un bouton **Mettre à jour vers X** installe la nouvelle version (`claude plugin marketplace update audr1c`, puis `claude plugin update tracker-bars@audr1c` dans la portée où tu l'as installé) ; tape ensuite `/reload-plugins`. En cas d'échec, le panneau dit pourquoi et donne la commande à copier. Le bouton n'apparaît que si la copie qui tourne vient de la marketplace, pas d'un dossier local. Pour le tracker, le panneau donne sa commande. Rien ne s'installe tout seul : seul ton clic (ou `/bars maj installer`) le fait, et il ne confirme jamais une commande à ta place. Aucune donnée d'usage n'est envoyée. `/bars maj off` coupe la recherche quotidienne.
 - **Mémoire** : la version et la langue choisies restent d'une session à l'autre.
 
 <p align="center"><img src="docs/panneau.png" width="560" alt="Le panneau Usage Claude : anneau et sa projection, quotas en colonnes, fenêtres restantes, répartition, usage par heure, coût API par jour, coût d'une fenêtre pleine"></p>
@@ -100,10 +100,12 @@ Le mod cherche son dernier relevé dans cet ordre :
 | `/bars lang fr` · `lang en` | choisit la langue |
 | `/bars tracker <chemin>` | indique le dossier de claude-usage-tracker |
 | `/bars tracker` · `tracker auto` | dit d'où vient le relevé · revient à la recherche automatique |
-| `/bars maj` · `maj on` · `maj off` (ou `updates`) | cherche tout de suite une nouvelle version · active · coupe la recherche quotidienne |
+| `/bars maj` · `maj on` · `maj off` (ou `update`) | cherche tout de suite une nouvelle version · active · coupe la recherche quotidienne |
+| `/bars maj installer` (ou `update install`) | installe la nouvelle version du mod, puis `/reload-plugins` |
 
 ## Nouveautés
 
+- **0.8.0** : vérification et installation des mises à jour depuis le panneau, ou avec `/bars maj installer`. Rien ne s'installe sans ton clic. `/bars maj` vérifie désormais même quand la recherche quotidienne est coupée.
 - **0.7.0** : avis de mise à jour pour le mod et le tracker, et commande d'installation du tracker dans le panneau quand il n'est pas trouvé. La commande de mise à jour de ce README est corrigée.
 - **0.6.0** : un panneau visuel. L'anneau du tracker avec sa projection au reset, les quotas en colonnes, des graphiques à la place des phrases, et un bouton pour ouvrir le tracker. Le détail des tokens et la valeur d'un %⁷ en dollars ne sont plus que sur la page du tracker. Les alertes (jeton expiré, erreur du tracker) passent en premier. Un jour sans mesure de ratio est un trou, plus un creux à zéro.
 - **0.5.0** : l'anglais devient la langue par défaut, et le français est une option : `/bars lang fr`, ou le bouton du panneau. **Si tu utilisais déjà le mod, tape `/bars lang fr` une fois** pour le retrouver en français.
