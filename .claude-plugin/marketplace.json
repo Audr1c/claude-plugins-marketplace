@@ -12,7 +12,7 @@
     {
       "name": "usage-bars",
       "description": "Bars above the prompt: 5-hour window, week and context usage with a pace marker, in Claude Usage's colors. English or French.",
-      "version": "0.9.1",
+      "version": "0.9.2",
       "author": {
         "name": "Audr1c"
       },

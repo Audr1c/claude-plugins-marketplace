@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionContextUsage, SessionRateLimit } from 'claude-code'
 
 import type { Api, Check, Compaction, Install, Lang, Levels, Promo, Tokens, Tracker, Updates, Variant, Window } from '../types'
+import { steady } from './steady'
 
 // Palette de claude-usage (app/web/css/style.css).
 // Bleu = fenêtre de 5 h, clay = semaine, violet = contexte, rouge = presque plein.
@@ -1306,6 +1307,7 @@ const CYCLE: Variant[] = ['mini', 'rythme', 'detail']
 const following = (v: Variant): Variant => CYCLE[(CYCLE.indexOf(v) + 1) % CYCLE.length] ?? 'rythme'
 
 export const register: Register = on => {
+  steady(on, PANE)
   on('session.start', async ($, e, next) => {
     try {
       const kept = await $.store.get('variant')
@@ -1960,8 +1962,8 @@ export const register: Register = on => {
     // Ce qui empêche les chiffres d'être à jour passe en premier : en bas d'un long panneau, personne ne le voit.
     const rows = [...alerts()]
 
-    // Un bouton cliqué garde le focus, et l'app maintient à l'écran ce qui a le focus : le panneau tremblait ou
-    // remontait tout seul. L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre bouton, sans focus.
+    // Un bouton cliqué garde le focus, ce qui peut contribuer aux sauts du panneau sans les expliquer tous
+    // (voir `steady.ts`). L'API n'a rien pour rendre le focus ; une nouvelle clé en fait un autre bouton, sans focus.
     // Tout bouton du panneau passe par ici. Le compte monte avant l'action : le redessin part même si elle échoue.
     const clicked = <P,>(id: string, action: (press: P) => unknown) => ({
       key: `${id}-${pressCounts[id] ?? 0}`,
