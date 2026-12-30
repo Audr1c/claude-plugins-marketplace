@@ -93,6 +93,7 @@ const EN = {
     panel: { description: 'Open the team panel' },
     off: { description: 'Stop team mode' },
     color: { description: 'Change the colors of your team', hint: '<role> <color|default> | reset' },
+    style: { description: 'Set the folder of your writing style', hint: '<folder> | off' },
     update: { description: 'Check for updates of the plugin', hint: 'install|on|off' },
   },
   update: {
@@ -164,6 +165,8 @@ const EN = {
   unknownColor: (typed: string) => `Unknown color: ${typed}. Use #RRGGBB, #RGB or a name such as blue.`,
   colorHelp: 'Usage: /equipe-color <role> <color|default>, or /equipe-color reset',
   addHelp: 'Describe the member you want, for example: /equipe-add a translator who checks technical terms',
+  styleSet: (folder: string) => `Writing style folder: ${folder}. /equipe-style <folder> changes it, /equipe-style off removes it.`,
+  styleHelp: 'Usage: /equipe-style <folder>, for example /equipe-style ~/my-style, or /equipe-style off',
   sendFailed: (args: string) => `The command could not be sent. Type /equipe ${args}`,
   paneOpened: 'Team panel opened.',
   langSet: 'Language: English. /equipe lang fr passe en français.',
@@ -260,6 +263,7 @@ const FR: typeof EN = {
     panel: { description: "Ouvrir le panneau de l'équipe" },
     off: { description: 'Arrêter le mode équipe' },
     color: { description: 'Changer les couleurs de ton équipe', hint: '<rôle> <couleur|default> | reset' },
+    style: { description: "Régler le dossier de ton style d'écriture", hint: '<dossier> | off' },
     update: { description: 'Vérifier les mises à jour du plugin', hint: 'install|on|off' },
   },
   update: {
@@ -331,6 +335,8 @@ const FR: typeof EN = {
   unknownColor: typed => `Couleur inconnue : ${typed}. Écris #RRGGBB, #RGB ou un nom comme bleu.`,
   colorHelp: 'Usage : /equipe-color <rôle> <couleur|default>, ou /equipe-color reset',
   addHelp: 'Décris le membre voulu, par exemple : /equipe-add un traducteur qui vérifie les termes techniques',
+  styleSet: folder => `Dossier de style : ${folder}. /equipe-style <dossier> le change, /equipe-style off le retire.`,
+  styleHelp: 'Usage : /equipe-style <dossier>, par exemple /equipe-style ~/mon-style, ou /equipe-style off',
   sendFailed: args => `La commande n’a pas pu partir. Tape /equipe ${args}`,
   paneOpened: "Panneau de l'équipe ouvert.",
   langSet: 'Langue : français. /equipe lang en switches to English.',

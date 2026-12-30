@@ -329,16 +329,16 @@ const menu = (on: any, refused: string[] = []) => {
   return specs
 }
 
-const NAMES = ['equipe-add', 'equipe-lang', 'equipe-panel', 'equipe-off', 'equipe-color', 'equipe-update']
+const NAMES = ['equipe-add', 'equipe-lang', 'equipe-panel', 'equipe-off', 'equipe-color', 'equipe-style', 'equipe-update']
 const command = ($: any, name: string, args = '') => $.command.run({ command: name, args })
 
 for (const lang of ['en', 'fr'] as const) {
-  test(`les six commandes sont déclarées au démarrage (${lang}), et suivent un changement de langue`, async ($: any, on: any) => {
+  test(`les sept commandes sont déclarées au démarrage (${lang}), et suivent un changement de langue`, async ($: any, on: any) => {
     const specs = menu(on)
     const w = world(on, new Map([['lang', lang]]))
     const other = lang === 'en' ? 'fr' : 'en'
     const described = () => NAMES.map(n => specs.get(n)?.description)
-    const expected = (l: 'en' | 'fr') => (['add', 'lang', 'panel', 'off', 'color', 'update'] as const).map(k => LOCALES[l].commands[k].description)
+    const expected = (l: 'en' | 'fr') => (['add', 'lang', 'panel', 'off', 'color', 'style', 'update'] as const).map(k => LOCALES[l].commands[k].description)
 
     await start($)
     await w.clock.advance(100)
@@ -380,13 +380,36 @@ test('/equipe-add et /equipe-off arrivent au skill une seule fois, sans ouvrir l
   expect(w.opened).toEqual([])
 })
 
+test('/equipe-style et /equipe style : un chemin ou off va au skill, le reste est répondu ou reste une tâche', async ($: any, on: any) => {
+  menu(on)
+  mock.env(on, { EQUIPE_STYLE: '/mon style' })
+  const w = world(on)
+
+  await start($)
+  expect((await command($, 'equipe-style')).text).toBe(LOCALES.en.styleSet('/mon style'))
+  expect((await run($, 'style')).text).toBe(LOCALES.en.styleSet('/mon style'))
+  expect((await command($, 'equipe-style', 'my folder')).text).toBe(LOCALES.en.styleHelp)
+  expect(w.reached).toEqual([])
+  await command($, 'equipe-style', '~/mon style')
+  await w.clock.advance(100)
+  for (const args of ['style off', 'style C:\\textes', 'style "/a b"']) {
+    await run($, args)
+  }
+  await w.clock.advance(300)
+  expect(w.opened).toEqual([])
+  await run($, 'style the page')
+  await w.clock.advance(300)
+  expect(w.opened.length).toBe(1)
+  expect(w.reached).toEqual(['style ~/mon style', 'style off', 'style C:\\textes', 'style "/a b"', 'style the page'])
+})
+
 test('une commande refusée n’empêche ni les autres, ni le panneau, ni la langue', async ($: any, on: any) => {
   const specs = menu(on, ['equipe-add', 'equipe-lang'])
   const w = world(on)
 
   await start($)
   await w.clock.advance(100)
-  expect([...specs.keys()]).toEqual(['equipe-panel', 'equipe-off', 'equipe-color', 'equipe-update'])
+  expect([...specs.keys()]).toEqual(['equipe-panel', 'equipe-off', 'equipe-color', 'equipe-style', 'equipe-update'])
   expect((await run($, 'lang fr')).text).toBe(LOCALES.fr.langSet)
   await run($, 'panel')
   expect(w.opened.length).toBe(1)

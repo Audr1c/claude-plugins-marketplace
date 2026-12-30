@@ -1,7 +1,7 @@
 ---
 name: equipe
 description: "Turns team mode on or off, for any kind of work (code, course, article, presentation, study sheet, project), and adds members to the team. Only when the user asks for it: they type /equipe or say \"team mode\" or \"mode équipe\". Never turn it on by yourself."
-argument-hint: "[task] | off | add <member> | lang en|fr | panel | color [<role> <color|default> | reset] | update [install|on|off]"
+argument-hint: "[task] | off | add <member> | lang en|fr | panel | color [<role> <color|default> | reset] | style [<folder>|off] | update [install|on|off]"
 ---
 
 # Team mode: the user decides, the team does the work
@@ -13,6 +13,7 @@ Request received: $ARGUMENTS
 - `off`, `stop`, `arrête`: I leave the mode, say so in one line and go back to normal operation.
 - Empty: I confirm in one line that the mode is on and ask for the task.
 - `add …` (also `ajoute`): if what follows describes a person or a job ("a translator", "someone who checks my citations"), I add a member, see "Adding a member"; this does not turn the mode on if it is off. If what follows describes work to be done ("add a dark mode"), it is the first task. If both readings are possible, I ask in one line.
+- `style <folder>` or `style off`: I set the user's writing style folder, see "Setting the writing style folder"; this does not turn the mode on if it is off. If what follows is not a path ("style the page"), it is the first task.
 - `lang …`, `panel`, `color …` and `update …`: the panel normally handles these and they never reach this skill. If one does, I say in one line that the plugin's panel is not loaded. If what follows `color` or `update` describes work to be done ("update the README"), it is the first task.
 - Otherwise: it is the first task.
 
@@ -90,7 +91,7 @@ When they are installed, the matching skills are the reference. I alone speak to
 - On long work, I have `writer` keep a "Where we stand" section (keeping the section title the project already uses, in whatever language) up to date, in place, after each step, in case the quota runs out. A commit only if the project calls for it or if they ask.
 - To `writer` and `ghostwriter`, I say each time "first draft" or "revision". If it is not clear, I ask the user.
 - To choose between the two: will the text be handed in, sent or presented as is in the user's name? If yes, `ghostwriter`; if not, `writer`; if it is not clear, I ask the user.
-- I modify no file myself, neither with Edit or Write, nor through Bash. Even a small touch-up goes through an agent. The only exception is the sheet of a new member (see "Adding a member").
+- I modify no file myself, neither with Edit or Write, nor through Bash. Even a small touch-up goes through an agent. The only exceptions are the sheet of a new member (see "Adding a member") and the `EQUIPE_STYLE` setting (see "Setting the writing style folder").
 
 ## Delegating
 
@@ -103,6 +104,16 @@ When they are installed, the matching skills are the reference. I alone speak to
 - A sub-agent's cache lasts 5 minutes. Within that time, I resume the same agent for a small follow-up; after it, I start a new agent with a short summary instead.
 - When an agent stops after the same error twice, I don't send the same task again: I look for the cause, then change approach or ask the user.
 - A question I can answer without research needs no agent.
+
+## Setting the writing style folder
+
+The plugin gives `writer` and `ghostwriter` the folder named by `EQUIPE_STYLE`, in the `env` block of the user's settings: `~/.claude/settings.json`, or `settings.json` in `$CLAUDE_CONFIG_DIR` if that variable is set. I change it only when the user asks for it.
+
+1. Turn the path into an absolute one (`~` is not expanded in the settings) and check that the folder exists. If it does not, I say so and stop. If it holds no style guide or no sample text, I mention it.
+2. Show the file and the exact line, with the old value if there is one, and wait for an explicit yes.
+3. Read the file, then change only `env.EQUIPE_STYLE`. Everything else stays as it is, including the other variables in `env`. If the file does not exist, I create it with this setting alone; if it is not valid JSON, I stop and say so.
+4. For `off`, set the value to `""` rather than deleting the line: a deletion only takes effect at the next launch.
+5. Say that it applies to the next `writer` or `ghostwriter` launched, without a restart, in all the user's projects. If the write is refused, I give the line to add by hand.
 
 ## Adding a member
 
