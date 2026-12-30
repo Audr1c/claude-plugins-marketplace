@@ -208,13 +208,14 @@ const SKILL = 'equipe:equipe'
 
 /** Déclare les commandes dans la langue donnée ; un nouvel appel les remplace. Un refus n'arrête pas les autres. */
 const registerCommands = async ($: EngineInterface, lang: Lang) => {
-  const { add, lang: language, panel, off, color, update: updating } = LOCALES[lang].commands
+  const { add, lang: language, panel, off, color, style, update: updating } = LOCALES[lang].commands
   const specs = [
     { name: 'equipe-add', description: add.description, argumentHint: add.hint },
     { name: 'equipe-lang', description: language.description, argumentHint: language.hint },
     { name: 'equipe-panel', description: panel.description },
     { name: 'equipe-off', description: off.description },
     { name: 'equipe-color', description: color.description, argumentHint: color.hint },
+    { name: 'equipe-style', description: style.description, argumentHint: style.hint },
     { name: 'equipe-update', description: updating.description, argumentHint: updating.hint },
   ]
 
@@ -270,6 +271,25 @@ const answerLang = async ($: EngineInterface, asked: string | undefined) => {
   await setLang($, asked)
 
   return { text: LOCALES[asked].langSet }
+}
+
+// ---------- le dossier de style ----------
+
+/** Un chemin (`/…`, `~/…`, `./…`, `C:\…`, guillemets admis) ou `off`. « style the page » reste une tâche. */
+const isStyleValue = (text: string) => /^(off$|["']?(~?[\\/]|\.{1,2}[\\/]|[a-z]:[\\/]))/i.test(text)
+
+/** Sans argument : le dossier actuel. L'écriture du réglage revient au skill, qui vérifie et demande l'accord. */
+const answerStyle = async ($: EngineInterface) => {
+  const words = LOCALES[await langNow($)]
+  let folder: string | undefined
+
+  try {
+    folder = (await $.env.get('EQUIPE_STYLE'))?.trim()
+  } catch {
+    // Illisible : répondu comme non réglé.
+  }
+
+  return { text: folder ? words.styleSet(folder) : words.styleHelp }
 }
 
 // ---------- les couleurs ----------
@@ -717,8 +737,9 @@ export const register: Register = on => {
 
   // Le skill ouvre le panneau, qu'il soit tapé (/equipe) ou chargé par Claude, sans rien retenir.
   const isSkill = (name: string) => /^(equipe:)?equipe$/.test(name)
+  const isStyleRequest = (args: string) => /^\s*style\s/i.test(args) && isStyleValue(args.trim().slice(5).trim())
   // Arrêter le mode, gérer l'équipe ou la langue : pas besoin du panneau.
-  const isQuiet = (args: string | undefined) => /^\s*(off|stop|arr[eê]te|add|ajoute|lang|color)(\s|$)/i.test(args ?? '')
+  const isQuiet = (args: string | undefined) => /^\s*(off|stop|arr[eê]te|add|ajoute|lang|color)(\s|$)/i.test(args ?? '') || isStyleRequest(args ?? '')
 
   // Les membres que l'application propose au modèle : de quoi les colorer avant leur premier lancement.
   on('agent.offer', async ($, e, next) => {
@@ -749,6 +770,22 @@ export const register: Register = on => {
     return {}
   })
 
+  on('command.run', { command: 'equipe-style' }, async ($, e) => {
+    const value = (e.args ?? '').trim()
+
+    if (value === '') {
+      return answerStyle($)
+    }
+
+    if (!isStyleValue(value)) {
+      return { text: LOCALES[await langNow($)].styleHelp }
+    }
+
+    send($, `style ${value}`)
+
+    return {}
+  })
+
   on('command.run', { command: 'equipe-off' }, async $ => {
     send($, 'off')
 
@@ -768,7 +805,7 @@ export const register: Register = on => {
     const typed = e.token.toLowerCase()
     const rows = found[1]
       ? (found[1] === 'lang' ? ['en', 'fr'] : ['install', 'on', 'off']).map(word => ({ text: word }))
-      : (['add', 'lang', 'panel', 'off', 'color', 'update'] as const).map(word => ({
+      : (['add', 'lang', 'panel', 'off', 'color', 'style', 'update'] as const).map(word => ({
           // Un espace après les mots qui attendent une suite.
           text: word === 'panel' || word === 'off' ? word : `${word} `,
           label: word,
@@ -807,6 +844,10 @@ export const register: Register = on => {
       return answerColor($, rest)
     }
 
+    if (word === 'style' && rest.length === 0) {
+      return answerStyle($)
+    }
+
     if (!isQuiet(e.args)) {
       void showSettings($, false)
       showPane($)
@@ -830,6 +871,11 @@ export const register: Register = on => {
     if (/^(off|stop|arr[eê]te)$/.test(asked)) {
       lead.isOn = false
 
+      return result
+    }
+
+    // Régler le dossier de style ne change rien au mode.
+    if (isStyleRequest(/^Request received:[ \t]*(.*)$/m.exec(result.text)?.[1] ?? '')) {
       return result
     }
 

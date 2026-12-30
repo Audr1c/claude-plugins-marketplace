@@ -41,6 +41,7 @@ Puis tape `/reload-plugins` dans Claude Code, ou redémarre l'application. Si `c
 | `/equipe-panel` | ouvre le panneau seul, qui suit aussi les sous-agents lancés hors du mode |
 | `/equipe-lang fr` · `en` | choisit la langue du panneau |
 | `/equipe-color` | ouvre les [paramètres](#paramètres), ou change une couleur |
+| `/equipe-style <dossier>` | règle le dossier de [ton style d'écriture](#ton-style-décriture-facultatif) |
 | `/equipe-update` | cherche une [nouvelle version](#mises-à-jour) |
 
 Claude Code propose ces commandes dans son menu quand tu tapes `/equipe`. Les formes avec une espace (`/equipe add …`, `/equipe off`, etc.) marchent aussi.
@@ -138,13 +139,21 @@ Tes choix sont gardés sur ton ordinateur, d'une conversation à l'autre. Les co
 
 ## Ton style d'écriture (facultatif)
 
-Pour que `writer` et `ghostwriter` écrivent comme toi, range dans un dossier un guide de style et quelques textes d'exemple, puis donne son chemin dans `~/.claude/settings.json` :
+Pour que `writer` et `ghostwriter` écrivent comme toi, range dans un dossier un guide de style et quelques textes d'exemple, puis tape :
+
+```
+/equipe-style ~/mon-style
+```
+
+Claude vérifie que le dossier existe, te montre la ligne qu'il va écrire dans tes réglages et attend ton accord. Le prochain `writer` ou `ghostwriter` lancé s'en sert, sans redémarrage. `/equipe-style` seul affiche le dossier actuel, et `/equipe-style off` le retire.
+
+Tu peux aussi le régler à la main : ajoute `EQUIPE_STYLE`, avec un chemin absolu, au bloc `env` de `~/.claude/settings.json`, en gardant ce que le fichier contient déjà :
 
 ```json
 { "env": { "EQUIPE_STYLE": "/chemin/vers/mon-style" } }
 ```
 
-Le plugin ajoute ce chemin à la consigne des deux rôles. Sans lui, ils écrivent sobrement, sans imiter de style.
+Le plugin ajoute ce chemin à la consigne des deux rôles. `ghostwriter` choisit les textes les plus proches de ce qu'il doit écrire : un `README.md` dans le dossier, qui dit ce qu'est chaque texte, l'aide à choisir. Sans lui, ils écrivent sobrement, sans imiter de style.
 
 ## Mises à jour
 
@@ -159,7 +168,7 @@ claude plugin update equipe@audr1c
 
 ## Limites et vie privée
 
-- Le lead ne doit pas modifier de fichiers lui-même (sauf la fiche d'un nouveau membre), et `scout` et `critic`, qui ont accès à Bash, ne doivent rien écrire. Ce sont seulement des consignes : rien ne les en empêche techniquement.
+- Le lead ne doit pas modifier de fichiers lui-même (sauf la fiche d'un nouveau membre et le réglage du dossier de style), et `scout` et `critic`, qui ont accès à Bash, ne doivent rien écrire. Ce sont seulement des consignes : rien ne les en empêche techniquement.
 - Les tokens n'arrivent qu'à la fin de chaque réponse du modèle, donc les chiffres avancent par à-coups. Les fichiers modifiés par une commande Bash ne sont pas comptés, seulement ceux passés par Edit et Write.
 - Le panneau est fait pour l'application de bureau. Le code prévoit aussi le terminal, avec de petites barres d'appels à la place de la courbe, mais ce n'est pas encore vérifié en conditions réelles. Ailleurs, le panneau est statique et sans frise.
 - Le panneau n'envoie aucune de tes données. Il lit seulement le numéro de version publié sur GitHub, une fois par jour au plus et chaque fois que tu demandes une vérification ; `/equipe-update off` coupe la lecture quotidienne.

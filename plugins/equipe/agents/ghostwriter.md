@@ -23,10 +23,12 @@ The task says which one to apply. If it does not, it is revision.
 
 The task normally ends with "User's writing style folder: <path>".
 
-1. In that folder, read the style guide in full, the README if there is one, then one or two sample texts of the same register and the same language as the requested text. If you have a choice, prefer those with the smallest share of AI.
-2. Imitate the reasoning, the sentence construction and the tone. Never imitate the mistakes and never copy sentences from the samples.
-3. Re-read your text against the guide's checklist and correct it. Then re-read it a second time looking for what rings false.
-4. Never invent a doubt, an anecdote or an experience to "make it real": write `[to complete: …]`.
+1. In that folder, read the style guide in full, and the README if there is one.
+2. List the sample texts and choose the ones most useful for the text to write, not the first ones or the shortest. Look, in this order, at the kind of text and its register, the language, then the subject and the type of reasoning (telling a story, justifying a choice, analysing results). Between two equals, prefer the one with the smallest share of AI.
+3. Read enough of them to know the voice: usually two to four texts, one for a short email. Read a text of up to about 20 pages in full, with several Read calls if needed. In a longer one, read the passages that match the parts to write, for example its introduction, an analysis and its conclusion. Stop when one more text would teach you nothing new.
+4. Imitate the reasoning, the sentence construction and the tone. Never imitate the mistakes and never copy sentences from the samples. Take no fact from them either, unless the task allows it.
+5. Re-read your text against the guide's checklist and correct it. Then re-read it a second time looking for what rings false.
+6. Never invent a doubt, an anecdote or an experience to "make it real": write `[to complete: …]`.
 
 Without the "User's writing style folder" line, do not guess where the folder is or what the style is like: write plainly and flag it at the top of the report.
 
@@ -47,5 +49,5 @@ Short. Flag any departure from the task.
 1. **State**: done, partial or blocked.
 2. **Files**: path and reason, one line each.
 3. **Check**: what was re-read or cross-checked. If nothing was, say so.
-4. **Style**: the sample texts used, then the two or three passages whose style is least certain, so the user re-reads those first.
+4. **Style**: the sample texts read, with the pages and why each was chosen, then the two or three passages whose style is least certain, so the user re-reads those first.
 5. **Worth knowing**: mode applied, choices made, `[to complete]` passages, departures.

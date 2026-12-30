@@ -41,6 +41,7 @@ Then type `/reload-plugins` in Claude Code, or restart the app. If `claude` is n
 | `/equipe-panel` | opens the panel alone; it also follows subagents launched outside the mode |
 | `/equipe-lang en` · `fr` | picks the panel's language |
 | `/equipe-color` | opens the [settings](#settings), or changes a color |
+| `/equipe-style <folder>` | sets the folder of [your writing style](#your-writing-style-optional) |
 | `/equipe-update` | looks for a [new version](#updates) |
 
 Claude Code suggests these commands in its menu when you type `/equipe`. The forms with a space (`/equipe add …`, `/equipe off`, and so on) work too.
@@ -138,13 +139,21 @@ Your choices are kept on your computer, from one conversation to the next. Color
 
 ## Your writing style (optional)
 
-For `writer` and `ghostwriter` to write like you, put a style guide and a few sample texts in a folder, then give its path in `~/.claude/settings.json`:
+For `writer` and `ghostwriter` to write like you, put a style guide and a few sample texts in a folder, then type:
+
+```
+/equipe-style ~/my-style
+```
+
+Claude checks that the folder exists, shows you the line it will write in your settings and waits for your yes. The next `writer` or `ghostwriter` launched uses it, without a restart. `/equipe-style` alone shows the current folder, and `/equipe-style off` removes it.
+
+You can also set it by hand: add `EQUIPE_STYLE`, with an absolute path, to the `env` block of `~/.claude/settings.json`, and keep what is already in the file:
 
 ```json
 { "env": { "EQUIPE_STYLE": "/path/to/my-style" } }
 ```
 
-The plugin adds this path to the instructions of these two roles. Without it, they write plainly and imitate no style.
+The plugin adds this path to the instructions of these two roles. `ghostwriter` picks the texts closest to what it has to write: a `README.md` in the folder that says what each text is helps it choose. Without it, they write plainly and imitate no style.
 
 ## Updates
 
@@ -159,7 +168,7 @@ claude plugin update equipe@audr1c
 
 ## Limits and privacy
 
-- The lead must not modify files itself (except a new member's sheet), and `scout` and `critic`, which have Bash, must not write anything. These are only instructions: nothing technically stops them.
+- The lead must not modify files itself (except a new member's sheet and the writing style setting), and `scout` and `critic`, which have Bash, must not write anything. These are only instructions: nothing technically stops them.
 - Tokens only come in at the end of each model response, so the figures move in steps. Files changed by a Bash command are not counted, only those that go through Edit and Write.
 - The panel is made for the desktop app. The code also covers the terminal, with small bars for the calls instead of the curve, but this has not been checked in real use yet. Elsewhere, the panel is static and has no timeline.
 - The panel sends none of your data. It only reads the published version number on GitHub, once a day at most and each time you ask for a check; `/equipe-update off` stops the daily reading.
